@@ -1,0 +1,1059 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AutoSocial Studio — AI Video Production & Multi-Platform Scheduling</title>
+  <script>
+    if (window.location.protocol === "file:") {
+      window.location.replace("http://127.0.0.1:3000");
+    }
+  </script>
+  <link rel="stylesheet" href="style.css" />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap"
+    rel="stylesheet">
+  <script src="https://unpkg.com/@phosphor-icons/web"></script>
+</head>
+
+<body>
+  <div class="app-container">
+
+    <!-- Sidebar -->
+    <aside class="sidebar">
+      <div class="brand">
+        <div class="brand-icon">AS</div>
+        <div class="brand-meta">
+          <h1>AutoSocial</h1>
+          <div class="brand-account-switcher">
+            <select id="brandSelect" class="control-input brand-select"></select>
+            <button id="addBrandBtn" type="button" class="control-btn-small brand-add-btn" title="Add AutoSocial Account">
+              <i class="ph ph-plus"></i>
+            </button>
+          </div>
+          <div id="brandCreateRow" class="brand-create-row hidden">
+            <input id="brandNameInput" type="text" class="control-input brand-name-input"
+              placeholder="New account name" />
+            <button id="saveBrandBtn" type="button" class="control-btn-small primary brand-create-btn">
+              Add
+            </button>
+            <button id="cancelBrandBtn" type="button" class="control-btn-small brand-create-btn">
+              Cancel
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <nav class="nav-menu">
+        <button class="nav-item active" data-view="overview">
+          <i class="ph ph-squares-four"></i>
+          <span>Overview / نظرة عامة</span>
+        </button>
+
+        <div class="nav-label">AI Studio & Library</div>
+        <button class="nav-item" data-view="clipsmith">
+          <i class="ph ph-sparkle"></i>
+          <span>AI Video Studio</span>
+        </button>
+        <button class="nav-item" data-view="library">
+          <i class="ph ph-film-strip"></i>
+          <span>Video Library (FIFO)</span>
+        </button>
+
+        <div class="nav-label">Accounts & Schedule</div>
+        <button class="nav-item" data-view="oauth">
+          <i class="ph ph-plugs-connected"></i>
+          <span>الحسابات والجلسات</span>
+        </button>
+        <button class="nav-item" data-view="queue">
+          <i class="ph ph-calendar-check"></i>
+          <span>30-Day Schedule (7/Day)</span>
+        </button>
+
+        <div class="nav-label">Platforms</div>
+        <button class="nav-item" data-view="youtube">
+          <i class="ph ph-youtube-logo"></i>
+          <span>YouTube</span>
+        </button>
+        <button class="nav-item" data-view="facebook">
+          <i class="ph ph-facebook-logo"></i>
+          <span>Facebook Pages</span>
+        </button>
+        <button class="nav-item" data-view="tiktok">
+          <i class="ph ph-tiktok-logo"></i>
+          <span>TikTok</span>
+        </button>
+        <button class="nav-item" data-view="instagram">
+          <i class="ph ph-instagram-logo"></i>
+          <span>Instagram</span>
+        </button>
+
+        <div class="nav-label">Tools</div>
+        <button class="nav-item" data-view="uniquifier">
+          <i class="ph ph-fingerprint"></i>
+          <span>Video Uniquifier</span>
+        </button>
+        <button class="nav-item" data-view="autodownload">
+          <i class="ph ph-download-simple"></i>
+          <span>Auto Download</span>
+        </button>
+        <button class="nav-item" data-view="profile-download">
+          <i class="ph ph-download"></i>
+          <span>Profile Downloader</span>
+        </button>
+
+        <div class="nav-label">System</div>
+        <button class="nav-item" data-view="logs">
+          <i class="ph ph-list-dashes"></i>
+          <span>Audit Logs</span>
+        </button>
+        <button class="nav-item" data-view="setup">
+          <i class="ph ph-list-checks"></i>
+          <span>Setup & Health</span>
+        </button>
+        <button class="nav-item" data-view="settings">
+          <i class="ph ph-gear"></i>
+          <span>Settings</span>
+        </button>
+      </nav>
+
+      <div class="sidebar-footer">
+        <div class="connection-status" id="statusBadge">
+          <div class="connection-dot"></div>
+          <span id="systemStatusText">DPAPI Secured • Ready</span>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Main Content Area -->
+    <main class="content-area">
+
+      <!-- Top Header -->
+      <header class="top-header">
+        <div class="header-left">
+          <h2 id="viewTitle">Overview</h2>
+          <span class="header-subtitle" id="viewSubtitle">System monitoring & multi-platform queue</span>
+        </div>
+        <div class="header-actions">
+          <div class="morocco-clock" id="moroccoClock">
+            <i class="ph ph-clock"></i>
+            <span id="moroccoClockText">Africa/Casablanca Loading...</span>
+          </div>
+          <button id="refreshBtn" class="control-btn-small" title="Refresh data">
+            <i class="ph ph-arrows-clockwise"></i> Refresh
+          </button>
+        </div>
+      </header>
+
+      <!-- Scrollable Views Container -->
+      <div class="views-wrapper">
+
+        <!-- ================= VIEW 1: OVERVIEW ================= -->
+        <section id="view-overview" class="view-section active">
+          <div class="metrics-grid">
+            <div class="metric-card">
+              <div class="metric-icon blue"><i class="ph ph-film-strip"></i></div>
+              <div class="metric-info">
+                <span class="metric-label">Total Videos / المكتبة</span>
+                <span class="metric-value" id="statTotalVideos">0</span>
+              </div>
+            </div>
+            <div class="metric-card">
+              <div class="metric-icon orange"><i class="ph ph-hourglass"></i></div>
+              <div class="metric-info">
+                <span class="metric-label">Pending / Uploading</span>
+                <span class="metric-value" id="statInQueue">0</span>
+              </div>
+            </div>
+            <div class="metric-card">
+              <div class="metric-icon purple"><i class="ph ph-calendar-star"></i></div>
+              <div class="metric-info">
+                <span class="metric-label">Scheduled / مجدول بالمنصة</span>
+                <span class="metric-value" id="statScheduled">0</span>
+              </div>
+            </div>
+            <div class="metric-card">
+              <div class="metric-icon green"><i class="ph ph-check-circle"></i></div>
+              <div class="metric-info">
+                <span class="metric-label">Published / تم النشر</span>
+                <span class="metric-value" id="statPublished">0</span>
+              </div>
+            </div>
+            <div class="metric-card">
+              <div class="metric-icon red"><i class="ph ph-warning-circle"></i></div>
+              <div class="metric-info">
+                <span class="metric-label">Failed / فشل النشر</span>
+                <span class="metric-value" id="statFailed">0</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Connected Accounts Overview -->
+          <div class="content-panel">
+            <div class="panel-header">
+              <h3><i class="ph ph-broadcast"></i> الحسابات المتصلة</h3>
+              <button class="control-btn-small primary" onclick="switchNav('oauth')">Manage Accounts</button>
+            </div>
+            <div class="platform-cards-row">
+              <div class="platform-card" id="cardYouTube">
+                <div class="platform-card-header">
+                  <div class="platform-card-title">
+                    <i class="ph-fill ph-youtube-logo yt-color"></i>
+                    <span class="platform-name">YouTube</span>
+                  </div>
+                  <span class="badge-status disconnected" id="ytStatusBadge">Disconnected</span>
+                </div>
+                <div class="platform-card-body row-avatar">
+                  <img id="ytOverviewAvatar" class="mini-avatar hidden" alt="YT" />
+                  <div>
+                    <div class="account-name" id="ytAccountName">Not Connected</div>
+                    <div class="platform-type" id="ytAccountSub">Chrome Session • YouTube Studio Schedule</div>
+                  </div>
+                </div>
+              </div>
+
+              <div class="platform-card" id="cardFacebook">
+                <div class="platform-card-header">
+                  <div class="platform-card-title">
+                    <i class="ph-fill ph-facebook-logo fb-color"></i>
+                    <span class="platform-name">Facebook Pages</span>
+                  </div>
+                  <span class="badge-status disconnected" id="fbStatusBadge">Disconnected</span>
+                </div>
+                <div class="platform-card-body row-avatar">
+                  <img id="fbOverviewAvatar" class="mini-avatar hidden" alt="FB" />
+                  <div>
+                    <div class="account-name" id="fbAccountName">Not Connected</div>
+                    <div class="platform-type" id="fbAccountSub">Chrome Session • Facebook Page Reels</div>
+                  </div>
+                </div>
+              </div>
+
+              <div class="platform-card" id="cardTikTok">
+                <div class="platform-card-header">
+                  <div class="platform-card-title">
+                    <i class="ph-fill ph-tiktok-logo tt-color"></i>
+                    <span class="platform-name">TikTok</span>
+                  </div>
+                  <span class="badge-status disconnected" id="ttStatusBadge">Disconnected</span>
+                </div>
+                <div class="platform-card-body row-avatar">
+                  <img id="ttOverviewAvatar" class="mini-avatar hidden" alt="TT" />
+                  <div>
+                    <div class="account-name" id="ttAccountName">Not Connected</div>
+                    <div class="platform-type" id="ttAccountSub">OAuth 2.0 • Content Posting API</div>
+                  </div>
+                </div>
+              </div>
+
+              <div class="platform-card" id="cardInstagram">
+                <div class="platform-card-header">
+                  <div class="platform-card-title">
+                    <i class="ph-fill ph-instagram-logo ig-color"></i>
+                    <span class="platform-name">Instagram</span>
+                  </div>
+                  <span class="badge-status disconnected" id="igStatusBadge">Disconnected</span>
+                </div>
+                <div class="platform-card-body row-avatar">
+                  <img id="igOverviewAvatar" class="mini-avatar hidden" alt="IG" />
+                  <div>
+                    <div class="account-name" id="igAccountName">Not Connected</div>
+                    <div class="platform-type" id="igAccountSub">Meta Professional Reels</div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Casablanca Schedule Preview -->
+          <div class="content-panel">
+            <div class="panel-header">
+              <h3><i class="ph ph-clock-countdown"></i> Today's Morocco Schedule (Africa/Casablanca) — 7 Slots/Day</h3>
+              <div class="panel-actions">
+                <button class="control-btn-small" onclick="switchNav('queue')">Open 30-Day Schedule</button>
+              </div>
+            </div>
+            <div class="slots-bar" id="overviewSlotsBar"></div>
+          </div>
+
+          <!-- Upcoming Posts Table -->
+          <div class="content-panel">
+            <div class="panel-header">
+              <h3><i class="ph ph-queue"></i> Next In Line (FIFO Queue)</h3>
+            </div>
+            <div class="table-responsive">
+              <table class="data-table" id="upcomingTable">
+                <thead>
+                  <tr>
+                    <th>FIFO #</th>
+                    <th>Platform</th>
+                    <th>Video</th>
+                    <th>Casablanca Slot</th>
+                    <th>Status</th>
+                    <th>Mode</th>
+                  </tr>
+                </thead>
+                <tbody id="upcomingTableBody">
+                  <tr><td colspan="6" class="empty-state">No pending videos in queue.</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- ================= VIEW 2: AI VIDEO STUDIO (CLIPSMITH) ================= -->
+        <section id="view-clipsmith" class="view-section">
+          <div class="content-panel">
+            <div class="panel-header">
+              <div>
+                <h3><i class="ph ph-sparkle"></i> Clipsmith — YouTube &amp; Video to Shorts</h3>
+                <p class="panel-desc">نفس واجهة وخصائص Clipsmith الأصلية مع Framing (Fill, follow the speaker) ودعم توليد حتى 20 مقطعاً وإرسالها تلقائياً إلى طوابير YouTube وFacebook</p>
+              </div>
+              <div class="clipsmith-engine-badge" id="clipsmithEngineStatus">
+                <span class="connection-dot"></span>
+                <span id="clipsmithEngineText">Checking Engine...</span>
+                <button class="control-btn-small" id="startClipsmithBtn">Start Engine</button>
+              </div>
+            </div>
+
+            <!-- Clipsmith Bridge Status -->
+            <div class="bridge-status-card" id="clipsmithBridgeCard">
+              <div class="bridge-info">
+                <strong><i class="ph ph-arrows-left-right"></i> Clipsmith Auto-Bridge (FIFO Watcher)</strong>
+                <span id="bridgeWatchedDir" class="mono small-text">data/jobs</span>
+                <span id="bridgeCountsText" class="small-text">Loading bridge status...</span>
+              </div>
+              <div class="bridge-actions">
+                <button class="control-btn-small primary" id="scanBridgeBtn"><i class="ph ph-magnifying-glass"></i> Scan Jobs Now</button>
+              </div>
+            </div>
+            <div id="bridgeRecentEvents" class="bridge-events-list"></div>
+
+            <!-- Authentic Clipsmith Studio Form -->
+            <form id="csForm" class="cs-studio-form mt-3" novalidate>
+              <label class="cs-lbl" for="csVideoUrl">YouTube link</label>
+              <div class="cs-url-row">
+                <input type="url" id="csVideoUrl" class="cs-url-input" placeholder="https://www.youtube.com/watch?v=..." autocomplete="off" />
+                <button type="submit" class="cs-go-btn" id="csProcessBtn">Get clips</button>
+              </div>
+
+              <div class="cs-or">or</div>
+              <div class="cs-drop" id="csDropZone">
+                <i class="ph ph-upload-simple"></i>
+                <div class="cs-drop-text" id="csDropText">
+                  <b>Upload a video file</b>
+                  <span>Drop it here or click to browse · MP4, MOV, MKV, WebM</span>
+                </div>
+                <input type="file" id="csFileInput" accept=".mp4,.mov,.mkv,.webm,video/*" />
+                <button type="button" class="control-btn-small hidden" id="csClearFileBtn">Remove file</button>
+              </div>
+
+              <div class="cs-sect">
+                <h4 class="cs-sect-h">Clip settings</h4>
+                <div class="cs-settings-grid">
+                  <fieldset class="cs-setting cs-wide">
+                    <legend>Number of clips</legend>
+                    <div class="cs-seg">
+                      <label><input type="radio" name="csCount" value="3" /><span>3</span></label>
+                      <label><input type="radio" name="csCount" value="5" checked /><span>5</span></label>
+                      <label><input type="radio" name="csCount" value="8" /><span>8</span></label>
+                      <label><input type="radio" name="csCount" value="10" /><span>10</span></label>
+                      <label><input type="radio" name="csCount" value="14" /><span>14</span></label>
+                      <label><input type="radio" name="csCount" value="16" /><span>16</span></label>
+                      <label><input type="radio" name="csCount" value="20" /><span>20</span></label>
+                    </div>
+                  </fieldset>
+
+                  <fieldset class="cs-setting cs-wide">
+                    <legend>Clip length</legend>
+                    <div class="cs-seg">
+                      <label><input type="radio" name="csLen" value="15-30" /><span>15–30s</span></label>
+                      <label><input type="radio" name="csLen" value="30-60" checked /><span>30–60s</span></label>
+                      <label><input type="radio" name="csLen" value="45-60" /><span>45–60s</span></label>
+                      <label><input type="radio" name="csLen" value="60-90" /><span>60–90s</span></label>
+                    </div>
+                  </fieldset>
+
+                  <fieldset class="cs-setting cs-wide">
+                    <legend>Aspect ratio</legend>
+                    <div class="cs-seg cs-seg-icons">
+                      <label><input type="radio" name="csAspect" value="9:16" checked /><span><i class="cs-ar" style="width:11px;height:19px"></i><b>9:16</b><small>Shorts, TikTok, Reels</small></span></label>
+                      <label><input type="radio" name="csAspect" value="1:1" /><span><i class="cs-ar" style="width:16px;height:16px"></i><b>1:1</b><small>Square</small></span></label>
+                      <label><input type="radio" name="csAspect" value="16:9" /><span><i class="cs-ar" style="width:22px;height:12px"></i><b>16:9</b><small>Landscape</small></span></label>
+                    </div>
+                  </fieldset>
+
+                  <fieldset class="cs-setting cs-wide">
+                    <legend>Caption style <span class="small-text">preview shows how captions look on the video</span></legend>
+                    <div class="cs-capstyles" id="csStyleGrid"></div>
+                  </fieldset>
+
+                  <div class="cs-setting">
+                    <label for="csLayout">Framing</label>
+                    <select id="csLayout" class="control-input">
+                      <option value="fill" selected>Fill, follow the speaker</option>
+                      <option value="auto">Auto</option>
+                      <option value="fit">Fit, blurred background</option>
+                      <option value="split">Split: facecam + gameplay</option>
+                    </select>
+                  </div>
+                  <div class="cs-setting">
+                    <label for="csOutputLang">Title, Description &amp; On-Screen Text Language</label>
+                    <select id="csOutputLang" class="control-input">
+                      <option value="en" selected>English (Title, Description &amp; Captions)</option>
+                      <option value="orig">Original Video Language</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div class="cs-switches">
+                  <label class="cs-switch">
+                    <span><b>Hook text at the start</b><small>A short line on screen in the first seconds</small></span>
+                    <input type="checkbox" role="switch" id="csHookText" checked />
+                  </label>
+                  <label class="cs-switch">
+                    <span><b>Remove pauses and "uh"/"um"</b><small>Tighter pacing, same words</small></span>
+                    <input type="checkbox" role="switch" id="csTrimPauses" checked />
+                  </label>
+                </div>
+              </div>
+
+              <div class="cs-sect">
+                <h4 class="cs-sect-h">Focus <span style="text-transform:none;font-weight:400">(optional)</span></h4>
+                <div class="cs-focus-grid">
+                  <div class="form-group">
+                    <label for="csPrompt">What should the clips be about?</label>
+                    <input type="text" id="csPrompt" class="control-input" maxlength="300" autocomplete="off" placeholder="e.g. the part about money" />
+                  </div>
+                  <div class="form-group">
+                    <label for="csFrom">From</label>
+                    <input type="text" id="csFrom" class="control-input" placeholder="mm:ss" autocomplete="off" />
+                  </div>
+                  <div class="form-group">
+                    <label for="csTo">To</label>
+                    <input type="text" id="csTo" class="control-input" placeholder="mm:ss" autocomplete="off" />
+                  </div>
+                </div>
+                <p class="small-text mt-2">Only look for clips between these times, like 12:30 or 1:02:03. Leave empty to use the whole video.</p>
+              </div>
+              <p class="err-text mt-2" id="csFormError"></p>
+            </form>
+
+            <!-- 3-Stage Clipsmith Progress -->
+            <div class="cs-prog hidden" id="csProgressContainer">
+              <ol class="cs-stages">
+                <li class="cs-stage" id="csStage1">
+                  <div class="cs-stage-top"><span class="cs-stage-n">1</span><span class="cs-stage-t">Downloading</span></div>
+                  <div class="cs-stage-bar"><i id="csStage1Bar" style="width:0%"></i></div>
+                </li>
+                <li class="cs-stage" id="csStage2">
+                  <div class="cs-stage-top"><span class="cs-stage-n">2</span><span class="cs-stage-t">Finding moments</span></div>
+                  <div class="cs-stage-bar"><i id="csStage2Bar" style="width:0%"></i></div>
+                </li>
+                <li class="cs-stage" id="csStage3">
+                  <div class="cs-stage-top"><span class="cs-stage-n">3</span><span class="cs-stage-t">Rendering clips</span></div>
+                  <div class="cs-stage-bar"><i id="csStage3Bar" style="width:0%"></i></div>
+                </li>
+              </ol>
+              <div class="cs-now-box">
+                <div class="cs-now-txt">
+                  <b id="csProgressTitle">Processing Video...</b>
+                  <span class="small-text" id="csProgressMessage">Starting AI pipeline...</span>
+                </div>
+                <span class="cs-pct" id="csProgressPercent">0%</span>
+              </div>
+            </div>
+
+            <div class="clips-results-container mt-4" id="csResultsContainer"></div>
+          </div>
+        </section>
+
+        <!-- ================= VIEW 3: VIDEO LIBRARY (FIFO) ================= -->
+        <section id="view-library" class="view-section">
+          <div class="content-panel">
+            <div class="panel-header">
+              <div>
+                <h3><i class="ph ph-film-strip"></i> Central Video Library — FIFO Arrival Order</h3>
+                <p class="panel-desc">ترتيب FIFO حسب الوصول. استخدم زر الفيديو لإضافته إلى أول موعد متاح على YouTube وFacebook؛ سيُجدول من الواجهة الرسمية دون نشر فوري.</p>
+              </div>
+              <div class="panel-actions">
+                <button class="control-btn-small" id="scanInboxBtn"><i class="ph ph-folder-open"></i> Scan Drop Folder</button>
+                <button class="control-btn-small primary" id="bulkScheduleBtn"><i class="ph ph-calendar-plus"></i> Auto-Schedule FIFO (30 Days)</button>
+                <span class="badge-native"><i class="ph ph-shield-check"></i> البيانات والجدولة محفوظة</span>
+              </div>
+            </div>
+
+            <div class="library-toolbar">
+              <input type="text" id="libSearchInput" class="control-input" placeholder="Search videos by title, hook, or #seq..." />
+              <select id="libSourceFilter" class="control-input">
+                <option value="all">All Sources</option>
+                <option value="clipsmith">Clipsmith AI</option>
+                <option value="drop_folder">Drop Folder (Inbox)</option>
+                <option value="manual">Manual</option>
+              </select>
+              <select id="libOrderSelect" class="control-input">
+                <option value="fifo" selected>FIFO Order (Oldest #1 First)</option>
+                <option value="newest">Newest First</option>
+              </select>
+            </div>
+
+            <div class="video-grid" id="libraryGrid"></div>
+          </div>
+        </section>
+
+        <!-- ================= VIEW 4: 30-DAY CASABLANCA QUEUE & SCHEDULE ================= -->
+        <section id="view-queue" class="view-section">
+          <div class="content-panel">
+            <div class="panel-header">
+              <div>
+                <h3><i class="ph ph-calendar-check"></i> 30-Day Casablanca Schedule (Africa/Casablanca)</h3>
+                <p class="panel-desc">4 مواعيد يومياً لكل منصة: 09:00, 13:00, 17:00, 21:00 (قد تضاف 1–20 دقيقة تلقائياً) — الجمع بين الجدولة التلقائية واليدوية</p>
+                <p class="panel-desc" id="autoPlatformsHint"></p>
+              </div>
+              <div class="panel-actions">
+                <button class="control-btn-small" id="togglePauseScheduleBtn">
+                  <i class="ph ph-pause"></i> <span>Pause Schedule</span>
+                </button>
+              </div>
+            </div>
+
+            <!-- 30-Day Stats Strip -->
+            <div class="calendar-stats-strip" id="calendarStatsStrip"></div>
+            <div class="calendar-stats-strip" id="platformLimitStatesStrip"></div>
+
+            <!-- Platform Filter Pills -->
+            <div class="date-navigator-row">
+              <button class="control-btn-small" id="prevDayBtn"><i class="ph ph-caret-left"></i> Prev Day</button>
+              <span class="active-date-display" id="activeDateDisplay">Today</span>
+              <button class="control-btn-small" id="nextDayBtn">Next Day <i class="ph ph-caret-right"></i></button>
+              <div class="platform-filter-pills" id="schedulePlatformPills">
+                <button class="pill-btn active" data-platform="all">All Platforms</button>
+                <button class="pill-btn" data-platform="youtube">YouTube</button>
+                <button class="pill-btn" data-platform="facebook">Facebook</button>
+                <button class="pill-btn" data-platform="tiktok">TikTok</button>
+                <button class="pill-btn" data-platform="instagram">Instagram</button>
+              </div>
+            </div>
+
+            <!-- Selected Day 7-Slot Breakdown -->
+            <div class="slots-visual-grid" id="casablancaSlotsGrid"></div>
+
+            <!-- 30-Day Calendar Overview Grid -->
+            <div class="panel-header mt-4">
+              <h4>30-Day Timetable Grid (Click any day to inspect)</h4>
+            </div>
+            <div class="month-calendar-grid" id="monthCalendarGrid"></div>
+
+            <!-- Full Queue Table -->
+            <div class="panel-header mt-4">
+              <h4>Queue & Archive Items (Pending / Uploading / Uploaded / Scheduled / Published / Failed)</h4>
+              <div class="table-filters">
+                <select id="queueStatusFilter" class="control-input-small">
+                  <option value="all">All 6 Statuses</option>
+                  <option value="Pending">Pending (في الانتظار)</option>
+                  <option value="Uploading">Uploading (جارٍ الرفع)</option>
+                  <option value="Uploaded">Uploaded (تم الرفع)</option>
+                  <option value="Scheduled">Scheduled (قبلت المنصة الجدولة)</option>
+                  <option value="Published">Published (منشور Public)</option>
+                  <option value="Failed">Failed (فشل)</option>
+                </select>
+                <select id="queueArchiveFilter" class="control-input-small">
+                  <option value="all">Active & Archived</option>
+                  <option value="false">Active Only</option>
+                  <option value="true">Archived Only</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="table-responsive">
+              <table class="data-table" id="fullQueueTable">
+                <thead>
+                  <tr>
+                    <th>FIFO #</th>
+                    <th>Casablanca Slot</th>
+                    <th>Platform</th>
+                    <th>Video</th>
+                    <th>Status</th>
+                    <th>Platform Confirm / Post ID</th>
+                    <th>Error / Details</th>
+                    <th>Actions</th>
+                  </tr>
+                </thead>
+                <tbody id="fullQueueTableBody"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- ================= VIEW 5: PLATFORM ACCOUNTS ================= -->
+        <section id="view-oauth" class="view-section">
+          <div class="content-panel">
+            <div class="panel-header">
+              <div>
+                <h3><i class="ph ph-plugs-connected"></i> الحسابات والجلسات</h3>
+                <p class="panel-desc">YouTube وFacebook يستخدمان جلسات Chrome محفوظة. TikTok وInstagram يواصلان استخدام OAuth.</p>
+              </div>
+              <div class="panel-actions">
+                <span class="badge-native"><i class="ph ph-shield-check"></i> DPAPI Encrypted Storage</span>
+              </div>
+            </div>
+
+            <div class="postiz-accounts-grid">
+              <!-- YouTube Account Card -->
+              <div class="postiz-account-card" id="oauthCardYouTube">
+                <div class="postiz-card-top">
+                  <div class="postiz-avatar-wrap">
+                    <img id="ytChannelAvatar" class="postiz-avatar hidden" alt="YouTube Channel" />
+                    <div id="ytAvatarPlaceholder" class="postiz-avatar-placeholder yt-bg"><i class="ph-fill ph-youtube-logo"></i></div>
+                  </div>
+                  <div class="postiz-identity">
+                    <div class="postiz-platform-label">YouTube Studio • جلسة Chrome</div>
+                    <h4 id="ytChannelName">Not Connected</h4>
+                    <div class="postiz-id-line mono" id="ytChannelId">Channel ID: —</div>
+                  </div>
+                  <span class="badge-status disconnected" id="oauthBadgeYouTube">Disconnected</span>
+                </div>
+                <div class="postiz-token-meta">
+                  <div><span>حالة الجلسة:</span> <b id="ytTokenValidity">غير مسجل</b></div>
+                  <div><span>المتصفح:</span> <b>Chrome</b></div>
+                  <div><span>الجدولة:</span> <b class="green-text">YouTube Studio</b></div>
+                </div>
+                <div class="postiz-card-actions">
+                  <button class="control-btn-small primary" id="connectYouTubeBtn" onclick="openBrowserSession('youtube')"><i class="ph ph-browser"></i> فتح تبويب Chrome وتسجيل الدخول</button>
+                  <button class="control-btn-small hidden" id="reconnectYouTubeBtn" onclick="reconnectOAuth('youtube')"><i class="ph ph-arrows-clockwise"></i> Reconnect</button>
+                  <button class="control-btn-small hidden" id="verifyYouTubeBtn" onclick="verifyOAuth('youtube')"><i class="ph ph-check-circle"></i> Verify</button>
+                  <button class="control-btn-small danger hidden" id="disconnectYouTubeBtn" onclick="disconnectOAuth('youtube')"><i class="ph ph-plug-slash"></i> Disconnect</button>
+                </div>
+              </div>
+
+              <!-- Facebook Pages Account Card -->
+              <div class="postiz-account-card" id="oauthCardFacebook">
+                <div class="postiz-card-top">
+                  <div class="postiz-avatar-wrap">
+                    <img id="fbPageAvatar" class="postiz-avatar hidden" alt="Facebook Page" />
+                    <div id="fbAvatarPlaceholder" class="postiz-avatar-placeholder fb-bg"><i class="ph-fill ph-facebook-logo"></i></div>
+                  </div>
+                  <div class="postiz-identity">
+                    <div class="postiz-platform-label">Facebook Page Reels • جلسة Chrome</div>
+                    <h4 id="fbPageName">Not Connected</h4>
+                    <div class="postiz-id-line mono" id="fbPageIdLine">Page ID: —</div>
+                  </div>
+                  <span class="badge-status disconnected" id="oauthBadgeFacebook">Disconnected</span>
+                </div>
+                <div class="postiz-token-meta">
+                  <div><span>حالة الجلسة:</span> <b id="fbTokenValidity">غير مسجل</b></div>
+                  <div><span>الصفحة:</span> <b>اخترها داخل Meta Business Suite</b></div>
+                  <div><span>الجدولة:</span> <b class="green-text">Reels من واجهة Facebook</b></div>
+                </div>
+
+                <!-- Facebook Page Selector -->
+                <div id="fbPageSelectorBox" class="fb-page-selector hidden">
+                  <label>Select Facebook Page for Publishing:</label>
+                  <div class="input-group">
+                    <select id="fbPageSelectDropdown" class="control-input"></select>
+                    <button class="control-btn-small primary" id="saveFbPageBtn" onclick="selectFacebookPage()">Save Page</button>
+                    <button class="control-btn-small" onclick="refreshFacebookPages()" title="Refresh Pages"><i class="ph ph-arrows-clockwise"></i></button>
+                  </div>
+                </div>
+
+                <div class="postiz-card-actions">
+                  <button class="control-btn-small primary" id="connectFacebookBtn" onclick="openBrowserSession('facebook')"><i class="ph ph-browser"></i> فتح تبويب Chrome وتسجيل الدخول</button>
+                  <button class="control-btn-small hidden" id="reconnectFacebookBtn" onclick="reconnectOAuth('facebook')"><i class="ph ph-arrows-clockwise"></i> Reconnect</button>
+                  <button class="control-btn-small hidden" id="verifyFacebookBtn" onclick="verifyOAuth('facebook')"><i class="ph ph-check-circle"></i> Verify</button>
+                  <button class="control-btn-small danger hidden" id="disconnectFacebookBtn" onclick="disconnectOAuth('facebook')"><i class="ph ph-plug-slash"></i> Disconnect</button>
+                </div>
+              </div>
+
+              <!-- TikTok Account Card -->
+              <div class="postiz-account-card" id="oauthCardTikTok">
+                <div class="postiz-card-top">
+                  <div class="postiz-avatar-wrap">
+                    <img id="ttUserAvatar" class="postiz-avatar hidden" alt="TikTok Creator" />
+                    <div id="ttAvatarPlaceholder" class="postiz-avatar-placeholder tt-bg"><i class="ph-fill ph-tiktok-logo"></i></div>
+                  </div>
+                  <div class="postiz-identity">
+                    <div class="postiz-platform-label">TikTok Content Posting API v2 • OAuth 2.0</div>
+                    <h4 id="ttUserDetailName">Not Connected</h4>
+                    <div class="postiz-id-line mono" id="ttUserIdLine">Open ID: —</div>
+                  </div>
+                  <span class="badge-status disconnected" id="oauthBadgeTikTok">Disconnected</span>
+                </div>
+                <div class="postiz-token-meta">
+                  <div><span>Token Status:</span> <b id="ttTokenValidity">No token</b></div>
+                  <div><span>Scopes:</span> <b id="ttTokenScopes">user.info.basic, video.upload, video.publish</b></div>
+                  <div><span>Dispatch:</span> <b class="green-text">OAuth API at Slot Time</b></div>
+                  <div><span>Redirect URI:</span> <code class="small-text" id="ttRedirectUriDisplay">—</code></div>
+                </div>
+                <div class="postiz-card-actions">
+                  <button class="control-btn-small primary" id="connectTikTokBtn" onclick="connectOAuth('tiktok')"><i class="ph ph-plug"></i> Connect</button>
+                  <button class="control-btn-small hidden" id="reconnectTikTokBtn" onclick="reconnectOAuth('tiktok')"><i class="ph ph-arrows-clockwise"></i> Reconnect</button>
+                  <button class="control-btn-small hidden" id="verifyTikTokBtn" onclick="verifyOAuth('tiktok')"><i class="ph ph-check-circle"></i> Verify</button>
+                  <button class="control-btn-small danger hidden" id="disconnectTikTokBtn" onclick="disconnectOAuth('tiktok')"><i class="ph ph-plug-slash"></i> Disconnect</button>
+                </div>
+              </div>
+
+              <!-- Instagram Account Card -->
+              <div class="postiz-account-card" id="oauthCardInstagram">
+                <div class="postiz-card-top">
+                  <div class="postiz-avatar-wrap">
+                    <img id="igUserAvatar" class="postiz-avatar hidden" alt="Instagram" />
+                    <div id="igAvatarPlaceholder" class="postiz-avatar-placeholder ig-bg"><i class="ph-fill ph-instagram-logo"></i></div>
+                  </div>
+                  <div class="postiz-identity">
+                    <div class="postiz-platform-label">Instagram Graph API • Professional Reels</div>
+                    <h4 id="igAccountDetailName">Not Connected</h4>
+                    <div class="postiz-id-line mono" id="igUserIdLine">IG User ID: —</div>
+                  </div>
+                  <span class="badge-status disconnected" id="oauthBadgeInstagram">Disconnected</span>
+                </div>
+                <div class="postiz-token-meta">
+                  <div><span>Token Status:</span> <b id="igTokenValidity">No token</b></div>
+                  <div><span>Scopes:</span> <b id="igTokenScopes">instagram_basic, instagram_content_publish</b></div>
+                </div>
+                <div class="postiz-card-actions">
+                  <button class="control-btn-small primary" id="connectInstagramBtn" onclick="connectOAuth('instagram')"><i class="ph ph-plug"></i> Connect</button>
+                  <button class="control-btn-small hidden" id="reconnectInstagramBtn" onclick="reconnectOAuth('instagram')"><i class="ph ph-arrows-clockwise"></i> Reconnect</button>
+                  <button class="control-btn-small danger hidden" id="disconnectInstagramBtn" onclick="disconnectOAuth('instagram')"><i class="ph ph-plug-slash"></i> Disconnect</button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ================= VIEW 6: INDEPENDENT PLATFORM TABS ================= -->
+        <section id="view-youtube" class="view-section">
+          <div class="content-panel">
+            <div class="panel-header">
+              <div>
+                <h3><i class="ph-fill ph-youtube-logo yt-color"></i> YouTube Studio</h3>
+                <p class="panel-desc">سجّل الدخول مرة واحدة؛ تُحفظ جلسة Chrome. الرفع والجدولة يتمان من واجهة YouTube Studio فقط.</p>
+              </div>
+              <div class="panel-actions">
+                <button class="control-btn-small primary" id="ytBrowserLoginBtn"><i class="ph ph-browser"></i> فتح تبويب Chrome وتسجيل الدخول</button>
+                <button class="control-btn-small" id="ytRunOnceBtn"><i class="ph ph-arrows-clockwise"></i> معالجة الجدولة FIFO</button>
+              </div>
+            </div>
+            <div id="ytPlatformSummary" class="platform-detail-banner"></div>
+            <div class="table-responsive mt-3">
+              <table class="data-table">
+                <thead>
+                  <tr><th>FIFO #</th><th>Casablanca Slot</th><th>Video</th><th>Status</th><th>YouTube Video ID / State</th><th>Error</th></tr>
+                </thead>
+                <tbody id="ytPlatformTableBody"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <section id="view-facebook" class="view-section">
+          <div class="content-panel">
+            <div class="panel-header">
+              <div>
+                <h3><i class="ph-fill ph-facebook-logo fb-color"></i> Facebook Page Reels</h3>
+                <p class="panel-desc">افتح تبويب Facebook في نافذة AutoSocial نفسها، سجّل الدخول واختر الصفحة في Meta Business Suite؛ ثم تُرفع Reels وتُجدول من الواجهة الرسمية.</p>
+              </div>
+              <div class="panel-actions">
+                <button class="control-btn-small primary" id="fbBrowserLoginBtn"><i class="ph ph-browser"></i> فتح تبويب Chrome وتسجيل الدخول</button>
+                <button class="control-btn-small" id="fbRunOnceBtn"><i class="ph ph-arrows-clockwise"></i> معالجة الجدولة FIFO</button>
+              </div>
+            </div>
+            <div id="fbPlatformSummary" class="platform-detail-banner"></div>
+            <div class="table-responsive mt-3">
+              <table class="data-table">
+                <thead>
+                  <tr><th>FIFO #</th><th>Casablanca Slot</th><th>Type</th><th>Video</th><th>Status</th><th>Post ID / State</th><th>Error</th></tr>
+                </thead>
+                <tbody id="fbPlatformTableBody"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <section id="view-tiktok" class="view-section">
+          <div class="content-panel">
+            <div class="panel-header">
+              <div>
+                <h3><i class="ph-fill ph-tiktok-logo tt-color"></i> TikTok OAuth 2.0 Management</h3>
+                <p class="panel-desc">النشر عبر TikTok Content Posting API v2 وفق المواعيد المجدولة</p>
+              </div>
+              <div class="panel-actions">
+                <button class="control-btn-small primary" id="ttRunOnceBtn"><i class="ph ph-play"></i> Process Due Posts</button>
+                <button class="control-btn-small" onclick="switchNav('oauth')">Manage OAuth</button>
+              </div>
+            </div>
+            <div id="ttPlatformSummary" class="platform-detail-banner"></div>
+            <div class="table-responsive mt-3">
+              <table class="data-table">
+                <thead>
+                  <tr><th>FIFO #</th><th>Casablanca Slot</th><th>Video</th><th>Status</th><th>Publish ID / State</th><th>Error</th></tr>
+                </thead>
+                <tbody id="ttPlatformTableBody"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <section id="view-instagram" class="view-section">
+          <div class="content-panel">
+            <div class="panel-header">
+              <h3><i class="ph-fill ph-instagram-logo ig-color"></i> Instagram Reels Automation</h3>
+              <button class="control-btn-small" id="startInstagramLoginBtn">Open Instagram Browser Session</button>
+            </div>
+          </div>
+        </section>
+
+        <!-- ================= VIEW 7: VIDEO UNIQUIFIER ================= -->
+        <section id="view-uniquifier" class="view-section">
+          <div class="content-panel">
+            <div class="panel-header">
+              <div>
+                <h3><i class="ph ph-fingerprint"></i> Video Uniquifier</h3>
+                <p class="panel-desc">تعديل السرعة والألوان وتجريد البيانات الوصفية لتفادي قيود التكرار على المنصات</p>
+              </div>
+              <button class="control-btn-small primary" id="startUniquifierBtn">Start Uniquifier Batch</button>
+            </div>
+          </div>
+        </section>
+
+        <!-- ================= VIEW 8: AUTO DOWNLOAD & PROFILE ================= -->
+        <section id="view-autodownload" class="view-section">
+          <div class="content-panel">
+            <div class="panel-header">
+              <h3><i class="ph ph-download-simple"></i> Auto Download</h3>
+            </div>
+          </div>
+        </section>
+
+        <section id="view-profile-download" class="view-section">
+          <div class="content-panel">
+            <div class="panel-header">
+              <h3><i class="ph ph-download"></i> Profile Downloader</h3>
+            </div>
+          </div>
+        </section>
+
+        <!-- ================= VIEW 9: AUDIT LOGS ================= -->
+        <section id="view-logs" class="view-section">
+          <div class="content-panel">
+            <div class="panel-header">
+              <h3><i class="ph ph-list-dashes"></i> System & Publishing Audit Logs (سجل العمليات والأخطاء)</h3>
+              <button class="control-btn-small" onclick="loadAuditLogs()"><i class="ph ph-arrows-clockwise"></i> Refresh Logs</button>
+            </div>
+            <div class="logs-container" id="auditLogsContainer"></div>
+          </div>
+        </section>
+
+        <!-- ================= VIEW 10: SETUP & HEALTH ================= -->
+        <section id="view-setup" class="view-section">
+          <div class="content-panel">
+            <div class="panel-header">
+              <h3><i class="ph ph-list-checks"></i> Setup & Environment Health Check</h3>
+            </div>
+            <div id="setupHealthContent">
+              <p>Loading setup diagnostics...</p>
+            </div>
+          </div>
+        </section>
+
+        <!-- ================= VIEW 11: SETTINGS ================= -->
+        <section id="view-settings" class="view-section">
+          <div class="content-panel">
+            <div class="panel-header">
+              <h3><i class="ph ph-gear"></i> System Settings & OAuth App Credentials</h3>
+            </div>
+            <div class="settings-form">
+              <h4>Casablanca 30-Day Schedule Configuration</h4>
+              <div class="form-grid-2">
+                <div class="form-group">
+                  <label>Timezone (المنطقة الزمنية)</label>
+                  <input type="text" class="control-input" value="Africa/Casablanca" readonly />
+                </div>
+                <div class="form-group">
+                  <label>Daily Slots (المواعيد اليومية)</label>
+                  <input type="text" id="settingSlots" class="control-input" value="09:00, 13:00, 17:00, 21:00" readonly />
+                </div>
+              </div>
+              <div class="form-group mt-3">
+                <label class="checkbox-label">
+                  <input type="checkbox" id="settingAutoNative" checked />
+                  <span>Enable Cloud Native Scheduling when accepted by Platform (YouTube & Facebook)</span>
+                </label>
+              </div>
+
+              <h4 class="mt-4">الجدولة الأسبوعية التلقائية (4 مواعيد يومياً — Africa/Casablanca)</h4>
+              <div class="table-responsive">
+                <table class="data-table weekly-schedule-table">
+                  <thead>
+                    <tr>
+                      <th>اليوم</th>
+                      <th>1</th><th>2</th><th>3</th><th>4</th>
+                    </tr>
+                  </thead>
+                  <tbody id="weeklyScheduleTableBody"></tbody>
+                </table>
+              </div>
+
+              <h4 class="mt-4">API & OAuth 2.0 Credentials (.env — Secrets Never Stored in JS)</h4>
+              <div class="form-grid-2">
+                <div class="form-group">
+                  <label>YouTube Client ID</label>
+                  <input type="text" id="settingYtClientId" class="control-input" autocomplete="off" placeholder="...apps.googleusercontent.com" />
+                </div>
+                <div class="form-group">
+                  <label>YouTube Client Secret <span id="ytSecretBadge" class="small-text"></span></label>
+                  <div class="input-group">
+                    <input type="password" id="settingYtClientSecret" class="control-input" autocomplete="new-password" oninput="this.dataset.dirty='true'" placeholder="Paste full GOCSPX-... secret" />
+                    <button type="button" class="control-btn-small" onclick="toggleSecretVisibility('settingYtClientSecret')" title="Show/Hide"><i class="ph ph-eye"></i></button>
+                  </div>
+                </div>
+                <div class="form-group">
+                  <label>YouTube Redirect URI (Optional Override)</label>
+                  <input type="text" id="settingYtRedirectUri" class="control-input" autocomplete="off" placeholder="http://127.0.0.1:3000/api/oauth/callback/youtube" />
+                </div>
+                <div class="form-group">
+                  <label>Facebook Redirect URI (Optional Override)</label>
+                  <input type="text" id="settingFbRedirectUri" class="control-input" autocomplete="off" placeholder="http://localhost:3000/api/oauth/facebook/callback" />
+                </div>
+                <div class="form-group">
+                  <label>Meta App ID (Facebook Pages & Instagram)</label>
+                  <input type="text" id="settingMetaAppId" class="control-input" autocomplete="off" placeholder="1234567890..." />
+                </div>
+                <div class="form-group">
+                  <label>Meta App Secret <span id="metaSecretBadge" class="small-text"></span></label>
+                  <div class="input-group">
+                    <input type="password" id="settingMetaAppSecret" class="control-input" autocomplete="new-password" oninput="this.dataset.dirty='true'" placeholder="Paste full 32-char Meta App Secret" />
+                    <button type="button" class="control-btn-small" onclick="toggleSecretVisibility('settingMetaAppSecret')" title="Show/Hide"><i class="ph ph-eye"></i></button>
+                  </div>
+                </div>
+                <div class="form-group">
+                  <label>TikTok Client Key</label>
+                  <input type="text" id="settingTtClientKey" class="control-input" autocomplete="off" placeholder="aw..." />
+                </div>
+                <div class="form-group">
+                  <label>TikTok Client Secret <span id="ttSecretBadge" class="small-text"></span></label>
+                  <div class="input-group">
+                    <input type="password" id="settingTtClientSecret" class="control-input" autocomplete="new-password" oninput="this.dataset.dirty='true'" placeholder="Paste full TikTok Secret" />
+                    <button type="button" class="control-btn-small" onclick="toggleSecretVisibility('settingTtClientSecret')" title="Show/Hide"><i class="ph ph-eye"></i></button>
+                  </div>
+                </div>
+                <div class="form-group">
+                  <label>TikTok Redirect URI (Optional Override)</label>
+                  <input type="text" id="settingTtRedirectUri" class="control-input" autocomplete="off" placeholder="http://127.0.0.1:3000/api/oauth/callback/tiktok" />
+                </div>
+              </div>
+              <button class="control-btn primary mt-3" id="saveSettingsBtn">Save Settings</button>
+            </div>
+          </div>
+        </section>
+
+      </div>
+    </main>
+  </div>
+
+  <!-- ================= PER-VIDEO SCHEDULE MODAL ================= -->
+  <div id="scheduleModal" class="modal-overlay hidden">
+    <div class="modal-card">
+      <div class="modal-header">
+        <div>
+          <h3><i class="ph ph-calendar-plus"></i> Schedule</h3>
+          <p class="modal-sub">Select a date to make your video public • موعد النشر يدوي لكل فيديو، أو تلقائي من الجدول العام</p>
+        </div>
+        <button class="control-btn-small" onclick="closeScheduleModal()"><i class="ph ph-x"></i></button>
+      </div>
+
+      <div class="modal-body">
+        <div class="modal-video-preview">
+          <img id="modalVideoThumb" src="" alt="Preview" />
+          <div>
+            <div class="mono small-text" id="modalVideoSeq">FIFO #1</div>
+            <h4 id="modalVideoTitle">Video Title</h4>
+            <p class="small-text" id="modalVideoMeta"></p>
+          </div>
+        </div>
+
+        <div class="form-group mt-3">
+          <label>Schedule Mode / طريقة الجدولة</label>
+          <div class="mode-toggle-row">
+            <label class="radio-card">
+              <input type="radio" name="schedMode" value="manual" checked onchange="toggleScheduleModeUI()" />
+              <span><b>Manual Date & Time</b> (اختيار التاريخ والساعة)</span>
+            </label>
+            <label class="radio-card">
+              <input type="radio" name="schedMode" value="auto" onchange="toggleScheduleModeUI()" />
+              <span><b>Auto 30-Day Timetable</b> (أول موعد شاغر تلقائياً)</span>
+            </label>
+          </div>
+        </div>
+
+        <div id="manualPickerSection" class="manual-picker-box mt-3">
+          <div class="form-grid-2">
+            <div class="form-group">
+              <label>اختيار التاريخ (Africa/Casablanca)</label>
+              <input type="date" id="schedDateInput" class="control-input" />
+            </div>
+            <div class="form-group">
+              <label>اختيار الساعة (HH:MM)</label>
+              <input type="time" id="schedTimeInput" class="control-input" value="09:00" />
+            </div>
+          </div>
+          <div class="quick-slots-row mt-2">
+            <span class="small-text">Quick Slots:</span>
+            <button type="button" class="pill-btn" onclick="setModalTime('09:00')">09:00</button>
+            <button type="button" class="pill-btn" onclick="setModalTime('13:00')">13:00</button>
+            <button type="button" class="pill-btn" onclick="setModalTime('17:00')">17:00</button>
+            <button type="button" class="pill-btn" onclick="setModalTime('21:00')">21:00</button>
+          </div>
+        </div>
+
+        <div class="form-group mt-3">
+          <label>Target Platforms / المنصات المستهدفة</label>
+          <div class="platform-checks-grid">
+            <label class="checkbox-label">
+              <input type="checkbox" id="schedPlatYoutube" value="youtube" checked />
+              <span><i class="ph-fill ph-youtube-logo yt-color"></i> YouTube Studio Schedule</span>
+            </label>
+            <label class="checkbox-label">
+              <input type="checkbox" id="schedPlatFacebook" value="facebook" checked />
+              <span><i class="ph-fill ph-facebook-logo fb-color"></i> Facebook Pages</span>
+            </label>
+            <label class="checkbox-label">
+              <input type="checkbox" id="schedPlatTiktok" value="tiktok" />
+              <span><i class="ph-fill ph-tiktok-logo tt-color"></i> TikTok</span>
+            </label>
+          </div>
+        </div>
+
+        <div class="form-group mt-3" id="fbContentTypeGroup">
+          <label>Facebook Format</label>
+          <select id="schedFbType" class="control-input">
+            <option value="reel" selected>Facebook Reels (9:16 Native Schedule)</option>
+          </select>
+        </div>
+
+        <div class="form-group mt-3">
+          <label>Custom Title / Caption Override (Optional)</label>
+          <input type="text" id="schedCustomCaption" class="control-input" placeholder="Leave blank to use video library title & metadata" />
+        </div>
+
+        <div class="form-group mt-2" id="uploadNowCheckGroup">
+          <label class="checkbox-label">
+            <input type="checkbox" id="schedUploadNow" checked />
+            <span>Pre-upload immediately to platform as Private/Scheduled (recommended so PC can turn off)</span>
+          </label>
+        </div>
+      </div>
+
+      <div class="modal-footer">
+        <button class="control-btn-small" onclick="closeScheduleModal()">Cancel</button>
+        <button class="control-btn primary" id="confirmScheduleBtn" onclick="submitScheduleModal()">
+          <i class="ph ph-calendar-check"></i> Confirm Schedule
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+
+</html>

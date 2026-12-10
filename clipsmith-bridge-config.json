@@ -1,0 +1,12 @@
+{
+  "enabled": true,
+  "jobsDir": "clipsmith_engine/data/jobs",
+  "pollIntervalMs": 5000,
+  "targetPlatforms": [
+    "youtube",
+    "facebook"
+  ],
+  "facebookContentType": "reel",
+  "autoSchedule": true,
+  "accountId": "default"
+}

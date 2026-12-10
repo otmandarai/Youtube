@@ -1,0 +1,47 @@
+# Local credentials and browser sessions
+.env
+.env.*
+!.env.example
+.profiles/
+.profile/
+accounts-state.json
+*client_secret*.json
+*credentials*.json
+*token*.json
+*.pem
+*.p12
+*.pfx
+
+# Dependencies, models, and generated Python files
+node_modules/
+clipsmith_engine/.venv/
+clipsmith_engine/data/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+
+# Local application state and media
+database/
+media_library/
+queue/
+.scheduler-state/
+autodownload/profile_downloads/
+*.sqlite
+*.sqlite3
+*.db
+*.mp4
+*.mov
+*.mkv
+*.webm
+*.mp3
+*.wav
+
+# Logs, screenshots, and working backups
+*.log
+*.bak
+*.backup-*
+*.before-*
+/last-*.png
+/last-*.json
+/fb-scheduled-check-*.png
+*.tmp
