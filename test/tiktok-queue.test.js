@@ -53,3 +53,22 @@ test("TikTok browser queue schedules one video per tick and holds an unconfirmed
     assert.equal(uploads, 1);
   } finally { fs.rmSync(folder, { recursive: true, force: true }); }
 });
+
+test("TikTok queue starts while Facebook is still processing", async () => {
+  const folder = fs.mkdtempSync(path.join(os.tmpdir(), "autosocial-parallel-platforms-"));
+  try {
+    const db = new Database(path.join(folder, "db.json"));
+    db.updateScheduleConfig({ autoPlatforms: ["facebook", "tiktok"], isPaused: false });
+    const runner = new QueueRunner({ dbInstance: db });
+    let finishFacebook;
+    let tiktokStarted = false;
+    runner.processPlatformQueue = async (_accountId, platform) => {
+      if (platform === "facebook") await new Promise(resolve => { finishFacebook = resolve; });
+      if (platform === "tiktok") tiktokStarted = true;
+    };
+    const tick = runner.tick();
+    assert.equal(tiktokStarted, true);
+    finishFacebook();
+    await tick;
+  } finally { fs.rmSync(folder, { recursive: true, force: true }); }
+});

@@ -98,8 +98,13 @@ class QueueRunner {
         .filter(platform => ["youtube", "facebook", "tiktok", "instagram"].includes(platform));
 
       for (const acct of accounts) {
-        for (const platform of platforms) {
-          await this.processPlatformQueue(acct.id, platform);
+        const results = await Promise.allSettled(
+          platforms.map(platform => this.processPlatformQueue(acct.id, platform))
+        );
+        for (const [index, result] of results.entries()) {
+          if (result.status === "rejected") {
+            this.db.log("error", "runner", `${platforms[index]} queue failed: ${result.reason?.message || result.reason}`);
+          }
         }
       }
 
