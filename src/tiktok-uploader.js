@@ -1371,12 +1371,13 @@ async function verifyTikTokScheduledRow(page, target) {
 async function waitForTikTokContentCheck(page) {
   const deadline = Date.now() + 15 * 60 * 1000;
   while (Date.now() < deadline) {
+    if (/\/tiktokstudio\/content(?:\?|$)/.test(page.url())) return "scheduled_externally";
     const body = await page.locator("body").innerText().catch(() => "");
-    if (/No issues found|Aucun problème (?:trouvé|détecté)/i.test(body)) return;
+    if (/No issues found|No issues detected|Check(?:ing)? complete|Aucun problème (?:trouvé|détecté)/i.test(body)) return "ready";
     if (/Issues found|Problèmes? détectés?/i.test(body)) {
       throw new Error("TikTok reported a content-check issue; schedule was not submitted.");
     }
-    if (!/Checking in progress|Vérification en cours|Content check lite|Vérification de contenu/i.test(body)) return;
+    if (!/Checking in progress|Vérification en cours/i.test(body)) return "ready";
     await page.waitForTimeout(2000);
   }
   throw new Error("TikTok content check did not finish within 15 minutes; schedule was not submitted.");
@@ -1411,7 +1412,11 @@ async function scheduleVideo({ videoPath, caption, publishAt, resolvePublishAt, 
       if (Date.now() > deadline) throw new Error("TikTok upload did not finish within 30 minutes.");
       await page.waitForTimeout(1000);
     }
-    await waitForTikTokContentCheck(page);
+    const checkState = await waitForTikTokContentCheck(page);
+    if (checkState === "scheduled_externally") {
+      await verifyTikTokScheduledRow(page, target);
+      return { ok: true, uploaded: true, scheduled: true, publishAt: target.publishAt, platformPostId: null, platformState: "scheduled_row_confirmed" };
+    }
     await scheduleButton.click();
     await page.waitForTimeout(1000);
     const prematurePostDialog = page.getByText(/Continue to post\?|Continuer (?:à|a) publier/i).first();
@@ -1426,6 +1431,15 @@ async function scheduleVideo({ videoPath, caption, publishAt, resolvePublishAt, 
     await verifyTikTokScheduledRow(page, target);
     return { ok: true, uploaded: true, scheduled: true, publishAt: target.publishAt, platformPostId: null, platformState: "scheduled_row_confirmed" };
   } catch (error) {
+    if (uploaded && /\/tiktokstudio\/content(?:\?|$)/.test(page.url())) {
+      try {
+        const target = tiktokScheduleFields(typeof resolvePublishAt === "function" ? resolvePublishAt() : requestedPublishAt);
+        await verifyTikTokScheduledRow(page, target);
+        return { ok: true, uploaded: true, scheduled: true, publishAt: target.publishAt, platformPostId: null, platformState: "scheduled_row_confirmed" };
+      } catch {
+        // The Posts page alone does not prove that this video was scheduled.
+      }
+    }
     await page.screenshot({ path: path.resolve(config.projectRoot, "logs", "tiktok-schedule-error.png"), fullPage: true }).catch(() => {});
     return { ok: false, uploaded, error: error.message };
   } finally {
@@ -1446,5 +1460,6 @@ module.exports = {
     isLikelyPublishCandidateInfo,
     casablancaFields,
     tiktokScheduleFields,
+    waitForTikTokContentCheck,
   },
 };

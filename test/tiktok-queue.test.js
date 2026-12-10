@@ -16,6 +16,18 @@ test("TikTok rounds a scheduled instant to its five-minute picker", () => {
   assert.equal(fields.offsetMinutes, 0);
 });
 
+test("TikTok continues when content check is no longer in progress", async () => {
+  const page = {
+    url: () => "https://www.tiktok.com/tiktokstudio/upload",
+    locator: () => ({ innerText: async () => "Content check lite\nYour video is ready to schedule." }),
+    waitForTimeout: async () => { throw new Error("Should not wait for a finished check."); }
+  };
+  assert.equal(await tiktokUi.waitForTikTokContentCheck(page), "ready");
+  assert.equal(await tiktokUi.waitForTikTokContentCheck({
+    url: () => "https://www.tiktok.com/tiktokstudio/content"
+  }), "scheduled_externally");
+});
+
 test("new Clipsmith bridge defaults include TikTok", () => {
   const folder = fs.mkdtempSync(path.join(os.tmpdir(), "autosocial-tiktok-bridge-"));
   try {
