@@ -1177,20 +1177,29 @@ async function deleteQueueItem(id) {
 // ---------- View 5: Postiz-Style Accounts (OAuth 2.0) ----------
 async function loadOAuthStatuses() {
   try {
-    const [res, ytSessionRes, fbSessionRes] = await Promise.all([
+    const [res, ytSessionRes, fbSessionRes, ttSessionRes, igSessionRes] = await Promise.all([
       fetch("/api/oauth/all-statuses"),
       fetch("/api/browser-session/youtube/status"),
-      fetch("/api/browser-session/facebook/status")
+      fetch("/api/browser-session/facebook/status"),
+      fetch("/api/browser-session/tiktok/status"),
+      fetch("/api/browser-session/instagram/status")
     ]);
     const data = await res.json();
     const ytSession = await ytSessionRes.json();
     const fbSession = await fbSessionRes.json();
+    const ttSession = await ttSessionRes.json();
+    const igSession = await igSessionRes.json();
     if (!data.ok) return;
 
     renderBrowserSessionCard("YouTube", ytSession);
     renderBrowserSessionCard("Facebook", fbSession);
     renderAccountCard("TikTok", data.statuses.tiktok);
     renderAccountCard("Instagram", data.statuses.instagram);
+    const ttBrowserStatus = document.getElementById("ttBrowserSessionStatus");
+    const igBrowserStatus = document.getElementById("igBrowserSessionStatus");
+    if (ttBrowserStatus) ttBrowserStatus.innerText = ttSession.saved ? "متصل وجاهز للجدولة" :
+      ttSession.open ? "Chrome مفتوح؛ أكمل تسجيل الدخول" : "غير متصل";
+    if (igBrowserStatus) igBrowserStatus.innerText = igSession.saved ? "جلسة Meta محفوظة؛ تحقق من ربط Instagram بالصفحة" : "غير متصل";
 
     if (data.redirectUris) {
       const ytEl = document.getElementById("ytRedirectUriDisplay");
@@ -1474,7 +1483,9 @@ async function openBrowserSession(platform) {
     const response = await fetch("/api/browser-session/" + platform + "/open", { method: "POST" });
     const result = await response.json();
     if (!result.ok) throw new Error(result.error || "تعذر فتح Chrome");
-    alert("تم فتح Chrome لتسجيل الدخول إلى " + (platform === "instagram" ? "Meta Business Suite" : platform) + ". سجّل الدخول في النافذة التي ظهرت؛ ستُحفظ الجلسة لهذا الحساب.");
+    alert(platform === "instagram"
+      ? "يفتح Instagram عبر Meta Business Suite. سجّل الدخول بحساب Facebook الذي يدير الصفحة، وتأكد من ربط حساب Instagram الاحترافي بها."
+      : "تم فتح Chrome لتسجيل الدخول إلى " + platform + ". أكمل تسجيل الدخول، ثم حدّث الصفحة للتحقق من حالة الجلسة.");
     await loadPlatformTab(platform);
     await loadOAuthStatuses();
     await loadOverview();

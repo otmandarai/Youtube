@@ -205,7 +205,7 @@ async function hasSavedPlatformSession(platform, accountId, profileOverride) {
   try {
     cookieDb = new DatabaseSync(existingCookieDb, { readOnly: true });
     const rows = cookieDb.prepare(
-      "SELECT name, host_key FROM cookies WHERE host_key LIKE '%youtube.com%' OR host_key LIKE '%google.com%' OR host_key LIKE '%facebook.com%'"
+      "SELECT name, host_key FROM cookies WHERE host_key LIKE '%youtube.com%' OR host_key LIKE '%google.com%' OR host_key LIKE '%facebook.com%' OR host_key LIKE '%tiktok.com%'"
     ).all();
     return hasPlatformAuthCookies(platform, rows);
   } catch {
@@ -227,6 +227,12 @@ function hasPlatformAuthCookies(platform, cookies) {
     return rows.some(cookie =>
       /(^|\.)youtube\.com$|(^|\.)google\.com$/i.test(String(cookie.domain || cookie.host_key || "")) &&
       ["SAPISID", "LOGIN_INFO", "__Secure-1PSID", "__Secure-3PSID"].includes(cookie.name)
+    );
+  }
+  if (String(platform).toLowerCase() === "tiktok") {
+    return rows.some(cookie =>
+      /(^|\.)tiktok\.com$/i.test(String(cookie.domain || cookie.host_key || "")) &&
+      ["sessionid", "sessionid_ss", "sid_tt"].includes(cookie.name)
     );
   }
   return false;

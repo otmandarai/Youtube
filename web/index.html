@@ -683,11 +683,12 @@
                   <div><span>Token Status:</span> <b id="ttTokenValidity">No token</b></div>
                   <div><span>API scopes:</span> <b id="ttTokenScopes">user.info.basic, video.list</b></div>
                   <div><span>Scheduling:</span> <b class="green-text">TikTok Studio via Chrome</b></div>
+                  <div><span>جلسة Chrome:</span> <b id="ttBrowserSessionStatus">جارٍ التحقق...</b></div>
                   <div><span>Redirect URI:</span> <code class="small-text" id="ttRedirectUriDisplay">—</code></div>
                 </div>
                 <div class="postiz-card-actions">
-                  <button class="control-btn-small primary" onclick="openBrowserSession('tiktok')"><i class="ph ph-browser"></i> Open TikTok Chrome Session</button>
-                  <button class="control-btn-small primary" id="connectTikTokBtn" onclick="connectOAuth('tiktok')"><i class="ph ph-plug"></i> Connect</button>
+                  <button class="control-btn-small primary" onclick="openBrowserSession('tiktok')"><i class="ph ph-browser"></i> تسجيل TikTok عبر Chrome للجدولة</button>
+                  <button class="control-btn-small primary" id="connectTikTokBtn" onclick="connectOAuth('tiktok')"><i class="ph ph-plug"></i> ربط API اختياري للمعلومات</button>
                   <button class="control-btn-small hidden" id="reconnectTikTokBtn" onclick="reconnectOAuth('tiktok')"><i class="ph ph-arrows-clockwise"></i> Reconnect</button>
                   <button class="control-btn-small hidden" id="verifyTikTokBtn" onclick="verifyOAuth('tiktok')"><i class="ph ph-check-circle"></i> Verify</button>
                   <button class="control-btn-small danger hidden" id="disconnectTikTokBtn" onclick="disconnectOAuth('tiktok')"><i class="ph ph-plug-slash"></i> Disconnect</button>
@@ -711,10 +712,11 @@
                 <div class="postiz-token-meta">
                   <div><span>Token Status:</span> <b id="igTokenValidity">No token</b></div>
                   <div><span>API scopes:</span> <b id="igTokenScopes">instagram_basic, instagram_manage_insights</b></div>
+                  <div><span>جلسة Meta للجدولة:</span> <b id="igBrowserSessionStatus">جارٍ التحقق...</b></div>
                 </div>
                 <div class="postiz-card-actions">
-                  <button class="control-btn-small primary" onclick="openBrowserSession('instagram')"><i class="ph ph-browser"></i> Open Meta Chrome Session</button>
-                  <button class="control-btn-small primary" id="connectInstagramBtn" onclick="connectOAuth('instagram')"><i class="ph ph-plug"></i> Connect</button>
+                  <button class="control-btn-small primary" onclick="openBrowserSession('instagram')"><i class="ph ph-browser"></i> افتح Meta Business Suite لجدولة Instagram</button>
+                  <button class="control-btn-small primary" id="connectInstagramBtn" onclick="connectOAuth('instagram')"><i class="ph ph-plug"></i> ربط API اختياري عبر Meta</button>
                   <button class="control-btn-small hidden" id="reconnectInstagramBtn" onclick="reconnectOAuth('instagram')"><i class="ph ph-arrows-clockwise"></i> Reconnect</button>
                   <button class="control-btn-small danger hidden" id="disconnectInstagramBtn" onclick="disconnectOAuth('instagram')"><i class="ph ph-plug-slash"></i> Disconnect</button>
                 </div>

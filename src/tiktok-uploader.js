@@ -7,6 +7,7 @@ const {
   getActiveAccount,
   getPlatformProfileDir,
   hasSavedPlatformSession,
+  hasPlatformAuthCookies,
 } = require("./account-manager");
 
 let loginSessionContext = null;
@@ -1162,7 +1163,11 @@ async function startLoginSession() {
 async function getLoginSessionStatus({ accountId } = {}) {
   const activeAccount = await getActiveAccount();
   const targetAccountId = accountId || activeAccount.id;
-  const saved = await hasSavedPlatformSession("tiktok", targetAccountId);
+  let saved = await hasSavedPlatformSession("tiktok", targetAccountId);
+  if (loginSessionContext && loginSessionAccountId === targetAccountId) {
+    const cookies = await loginSessionContext.cookies("https://www.tiktok.com").catch(() => []);
+    saved = saved || hasPlatformAuthCookies("tiktok", cookies);
+  }
   return {
     open: Boolean(loginSessionContext) && loginSessionAccountId === targetAccountId,
     saved,
