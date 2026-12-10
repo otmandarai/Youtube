@@ -595,7 +595,7 @@ function renderClipsmithResults(jobId, clips, jobMeta = {}) {
               <div class="cs-clip-actions">
                 <a class="control-btn-small" href="${videoUrl}" download="${escapeHtml(videoFile)}"><i class="ph ph-download-simple"></i> Download MP4</a>
                 <button class="control-btn-small primary" onclick="exportClipToAutoSocial('${jobId}', ${idx})">
-                  <i class="ph ph-calendar-plus"></i> Import &amp; Queue (YouTube + Facebook)
+                  <i class="ph ph-calendar-plus"></i> Import &amp; Queue (YouTube + Facebook + TikTok)
                 </button>
               </div>
             </div>
@@ -614,12 +614,12 @@ async function exportClipToAutoSocial(jobId, clipIndex) {
       body: JSON.stringify({
         jobId,
         clipIndex,
-        autoQueuePlatforms: ["youtube", "facebook"]
+        autoQueuePlatforms: ["youtube", "facebook", "tiktok"]
       })
     });
     const data = await res.json();
     if (!data.ok) throw new Error(data.error);
-    alert("Clip imported into FIFO library & scheduled to YouTube + Facebook!");
+    alert("Clip imported into FIFO library & scheduled to YouTube + Facebook + TikTok!");
     loadOverview();
   } catch (err) {
     alert("Export failed: " + err.message);
@@ -691,7 +691,7 @@ function renderLibraryGrid(videos) {
       </div>
       <div class="library-actions">
         <button class="control-btn-small primary" data-queue-video="${escapeHtml(v.id)}" onclick="queueLibraryVideo('${escapeHtml(v.id)}')">
-          <i class="ph ph-calendar-plus"></i> جدولة على YouTube + Facebook
+          <i class="ph ph-calendar-plus"></i> جدولة على YouTube + Facebook + TikTok
         </button>
         <button class="control-btn-small" onclick="openScheduleModal('${escapeHtml(v.id)}')">
           <i class="ph ph-clock"></i> موعد مخصص
@@ -713,7 +713,7 @@ async function queueLibraryVideo(videoId) {
     const response = await fetch("/api/queue/schedule-batch", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ videoIds: [videoId], platforms: ["youtube", "facebook"] })
+      body: JSON.stringify({ videoIds: [videoId], platforms: ["youtube", "facebook", "tiktok"] })
     });
     const data = await response.json();
     if (!data.ok) throw new Error(data.error || "تعذرت إضافة الفيديو إلى الجدولة.");
@@ -726,8 +726,9 @@ async function queueLibraryVideo(videoId) {
     };
     const ytAdded = (data.results?.youtube?.totalScheduled || 0) > 0;
     const fbAdded = (data.results?.facebook?.totalScheduled || 0) > 0;
-    alert(`${video.title}\n${describe("YouTube", data.results?.youtube)}\n${describe("Facebook", data.results?.facebook)}\n\nسيستخدم AutoSocial أول مواعيد FIFO المتاحة بتوقيت Africa/Casablanca. النشر الفوري غير مفعّل.`);
-    if (ytAdded || fbAdded) switchNav("queue");
+    const ttAdded = (data.results?.tiktok?.totalScheduled || 0) > 0;
+    alert(`${video.title}\n${describe("YouTube", data.results?.youtube)}\n${describe("Facebook", data.results?.facebook)}\n${describe("TikTok", data.results?.tiktok)}\n\nسيستخدم AutoSocial أول مواعيد FIFO المتاحة بتوقيت Africa/Casablanca. النشر الفوري غير مفعّل.`);
+    if (ytAdded || fbAdded || ttAdded) switchNav("queue");
   } catch (error) {
     alert(error.message);
   } finally {
@@ -754,7 +755,7 @@ async function autoScheduleAllFifo() {
   if (!cachedLibraryVideos.length) {
     return alert("No videos in library to schedule.");
   }
-  if (!confirm(`Auto-schedule ${cachedLibraryVideos.length} videos in strict FIFO order across the 30-day Casablanca timetable (YouTube + Facebook)?`)) {
+  if (!confirm(`Auto-schedule ${cachedLibraryVideos.length} videos in strict FIFO order across the 30-day Casablanca timetable (YouTube + Facebook + TikTok)?`)) {
     return;
   }
   const orderedIds = [...cachedLibraryVideos]
@@ -767,14 +768,15 @@ async function autoScheduleAllFifo() {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         videoIds: orderedIds,
-        platforms: ["youtube", "facebook"]
+        platforms: ["youtube", "facebook", "tiktok"]
       })
     });
     const data = await res.json();
     if (!data.ok) throw new Error(data.error);
     const ytCount = data.results?.youtube?.totalScheduled || 0;
     const fbCount = data.results?.facebook?.totalScheduled || 0;
-    alert(`FIFO Auto-Schedule complete: YouTube (${ytCount}), Facebook (${fbCount}).`);
+    const ttCount = data.results?.tiktok?.totalScheduled || 0;
+    alert(`FIFO Auto-Schedule complete: YouTube (${ytCount}), Facebook (${fbCount}), TikTok (${ttCount}).`);
     switchNav("queue");
   } catch (err) {
     alert("Auto-schedule error: " + err.message);

@@ -37,6 +37,7 @@ autodownload/profile_downloads/
 *.wav
 
 # Logs, screenshots, and working backups
+/logs/
 *.log
 *.bak
 *.backup-*

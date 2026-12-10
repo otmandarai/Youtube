@@ -741,7 +741,7 @@ async function createServer() {
         description,
         hashtags,
         viralScore,
-        autoQueuePlatforms,
+        autoQueuePlatforms: Array.isArray(autoQueuePlatforms) ? autoQueuePlatforms : ["youtube", "facebook", "tiktok"],
         accountId: active.id
       });
 

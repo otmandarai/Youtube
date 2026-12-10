@@ -24,7 +24,7 @@ class ClipsmithBridge {
       enabled: true,
       jobsDir: "clipsmith_engine/data/jobs",
       pollIntervalMs: 5000,
-      targetPlatforms: ["youtube", "facebook"],
+      targetPlatforms: ["youtube", "facebook", "tiktok"],
       facebookContentType: "reel",
       autoSchedule: true,
       accountId: "default"
@@ -206,7 +206,7 @@ class ClipsmithBridge {
             const targetAccount = this.config.accountId || this.db.getActiveAccountId() || "default";
             const targetPlatforms = Array.isArray(this.config.targetPlatforms)
               ? this.config.targetPlatforms
-              : ["youtube", "facebook"];
+              : ["youtube", "facebook", "tiktok"];
 
             if (this.config.autoSchedule !== false && video) {
               for (const platform of targetPlatforms) {

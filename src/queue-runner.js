@@ -207,7 +207,7 @@ class QueueRunner {
       dbInstance: this.db
     });
 
-    let unresolvedNative = ["youtube", "facebook"].includes(platform)
+    let unresolvedNative = ["youtube", "facebook", "tiktok", "instagram"].includes(platform)
       ? this.db.getQueue({ accountId, platform })
           .filter((item) => ["Uploading", "Uploaded"].includes(item.status))
           .sort((a, b) => (a.sequenceNumber || 0) - (b.sequenceNumber || 0))
@@ -217,7 +217,7 @@ class QueueRunner {
     // FIFO is blocked. A known YouTube Draft can be scheduled in place using
     // its existing ID; unknown uploads remain blocked and are never repeated.
     for (const item of unresolvedNative) {
-      if (item.status !== "Uploaded" || !item.platformPostId) continue;
+      if (!["youtube", "facebook"].includes(platform) || item.status !== "Uploaded" || !item.platformPostId) continue;
       if (item.nextRetryAt && nowMs < new Date(item.nextRetryAt).getTime()) continue;
       try {
         const existing = platform === "youtube"
@@ -315,7 +315,7 @@ class QueueRunner {
         this.db.log("warn", "runner", `Could not reconcile existing ${platform} upload ${item.platformPostId}: ${error.message}`);
       }
     }
-    unresolvedNative = ["youtube", "facebook"].includes(platform)
+    unresolvedNative = ["youtube", "facebook", "tiktok", "instagram"].includes(platform)
       ? this.db.getQueue({ accountId, platform })
           .filter((item) => ["Uploading", "Uploaded"].includes(item.status))
           .sort((a, b) => (a.sequenceNumber || 0) - (b.sequenceNumber || 0))
@@ -371,6 +371,8 @@ class QueueRunner {
         if (!session?.saved && !session?.open) break;
         const res = await this.attemptNativeSchedule(item, nowMs);
         processed++;
+        // Advance one browser upload per tick on these platforms.
+        if (["tiktok", "instagram"].includes(platform)) break;
         // Once a browser upload has started but its platform schedule is not
         // confirmed, hold FIFO at that item. Do not create additional unscheduled
         // drafts while the first Reel still needs verification or recovery.
@@ -434,7 +436,7 @@ class QueueRunner {
     }
     if (item.status === "Uploaded" && !item.platformPostId) {
       if (item.platform !== "facebook" || options.manualRetryUnverified !== true) {
-        return { ok: false, status: "Uploaded", failureKind: "verification_pending", error: "Upload state is uncertain; automatic re-upload is disabled. Review Facebook before a manual retry." };
+        return { ok: false, status: "Uploaded", failureKind: "verification_pending", error: `Upload state is uncertain; automatic re-upload to ${item.platform} is disabled until reviewed.` };
       }
       const active = this.db.getQueue({ accountId: item.accountId, platform: "facebook", status: "Uploading" })
         .find(previous => previous.id !== item.id);
@@ -613,6 +615,7 @@ class QueueRunner {
           description: video.description,
           hashtags: video.hashtags,
           publishAt: item.slotTime,
+          resolvePublishAt: () => ensureNativeScheduleLeadTime({ itemId: item.id, dbInstance: this.db }).slotTime,
           accountId: item.accountId
         });
       } else if (item.platform === "instagram") {

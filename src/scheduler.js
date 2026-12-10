@@ -294,7 +294,7 @@ function allocateSlotsForVideos({
         const slotMins = timeToMinutes(slotTimeStr);
 
         const isToday = (searchDate === nowMorocco.dateString);
-        const minLeadMs = (platform === "facebook" || platform === "youtube") ? 30 * 60 * 1000 : 5 * 60 * 1000;
+        const minLeadMs = ["youtube", "facebook", "tiktok", "instagram"].includes(platform) ? 30 * 60 * 1000 : 5 * 60 * 1000;
         const isBooked = bookedSlotsByDate[searchDate].has(sIdx);
 
         const baseSlotTime = buildSlotDateTime(searchDate, slotTimeStr);
@@ -556,7 +556,7 @@ function getMonthScheduleCalendar({
 function ensureNativeScheduleLeadTime({ itemId, nowMs = Date.now(), dbInstance = defaultDb }) {
   const item = dbInstance.getQueueItemById(itemId);
   if (!item) throw new Error(`Queue item ${itemId} was not found.`);
-  if (!["youtube", "facebook"].includes(item.platform)) return item;
+  if (!["youtube", "facebook", "tiktok", "instagram"].includes(item.platform)) return item;
   if (["Scheduled", "Published"].includes(item.status)) return item;
 
   const minimumTime = nowMs + 30 * 60 * 1000;
@@ -627,7 +627,7 @@ function reconcileExpiredPendingSlots({
 
   if (!pendingItems.length) return { shiftedCount: 0, items: [] };
 
-  const minLeadMs = ["youtube", "facebook"].includes(platform)
+  const minLeadMs = ["youtube", "facebook", "tiktok", "instagram"].includes(platform)
     ? 30 * 60 * 1000
     : -2 * 60 * 1000;
 
@@ -655,7 +655,7 @@ function reconcileExpiredPendingSlots({
   const currentMinutes = timeToMinutes(
     `${String(nowMorocco.hour).padStart(2, "0")}:${String(nowMorocco.minute).padStart(2, "0")}`
   );
-  const nativeLeadMs = ["youtube", "facebook"].includes(platform) ? 30 * 60 * 1000 : 5 * 60 * 1000;
+  const nativeLeadMs = ["youtube", "facebook", "tiktok", "instagram"].includes(platform) ? 30 * 60 * 1000 : 5 * 60 * 1000;
 
   let searchDate = nowMorocco.dateString;
   let lastAssignedMs = Math.max(0, ...allItems

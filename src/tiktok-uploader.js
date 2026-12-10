@@ -20,7 +20,7 @@ async function openPersistentContext(accountId) {
     headless: config.headless,
     viewport: { width: 1400, height: 1000 },
     locale: config.browserLocale,
-    timezoneId: config.timezone,
+    timezoneId: "Africa/Casablanca",
     args: ["--disable-blink-features=AutomationControlled"],
   });
 }
@@ -40,6 +40,18 @@ async function setCaption(page, caption) {
     return;
   }
 
+  // The editor is mounted after the file picker returns. The upload can be
+  // complete while TikTok is still rendering its description field.
+  await page.locator('div[contenteditable="true"]').first()
+    .waitFor({ state: "visible", timeout: 180000 });
+  const walkthrough = page.locator('[data-test-id="overlay"]');
+  if (await walkthrough.isVisible().catch(() => false)) {
+    // Clicking outside the Joyride hint dismisses it without activating Post.
+    const viewport = page.viewportSize() || { width: 1400, height: 1000 };
+    await page.mouse.click(Math.round(viewport.width * 0.54), Math.round(viewport.height * 0.2));
+    await walkthrough.waitFor({ state: "hidden", timeout: 5000 });
+  }
+
   const candidates = [
     'div[contenteditable="true"]',
     'textarea[placeholder*="caption" i]',
@@ -54,17 +66,26 @@ async function setCaption(page, caption) {
     }
 
     try {
-      await target.click({ timeout: 8000 });
-      await page.keyboard.press("Control+A");
-      await page.keyboard.press("Delete");
-      await target.type(caption, { delay: 10 });
-      return;
+      let entered;
+      if (selector.startsWith("div[contenteditable")) {
+        await target.click({ timeout: 8000 });
+        await page.keyboard.press("Control+A");
+        await page.keyboard.press("Backspace");
+        await page.waitForTimeout(300);
+        await page.keyboard.insertText(caption);
+        await page.waitForTimeout(300);
+        entered = (await target.innerText()).replace(/\u00a0/g, " ").trim();
+      } else {
+        await target.fill(caption, { timeout: 8000 });
+        entered = (await target.inputValue()).trim();
+      }
+      if (entered === caption.trim()) return;
     } catch {
       // Try the next candidate selector.
     }
   }
 
-  throw new Error("Could not find caption input field.");
+  throw new Error("TikTok did not retain the complete video description.");
 }
 
 function escapeRegExp(value) {
@@ -1267,26 +1288,103 @@ function casablancaFields(publishAt) {
   return { date: `${parts.year}-${parts.month}-${parts.day}`, time: `${parts.hour}:${parts.minute}` };
 }
 
-async function fillFirstVisible(locators, value) {
-  for (const locator of locators) {
-    const count = await locator.count();
-    for (let i = 0; i < count; i += 1) {
-      const field = locator.nth(i);
-      if (!await field.isVisible().catch(() => false)) continue;
-      try {
-        await field.fill(value);
-        await field.dispatchEvent("change");
-        if ((await field.inputValue()) === value) return true;
-      } catch {
-        // A custom calendar may expose a read-only input. Try the next field.
-      }
-    }
-  }
-  return false;
+function tiktokScheduleFields(publishAt) {
+  const requestedMs = new Date(publishAt).getTime();
+  if (!Number.isFinite(requestedMs)) throw new Error("Invalid TikTok schedule time.");
+  const roundedMs = Math.ceil(requestedMs / 300000) * 300000;
+  const rounded = new Date(roundedMs);
+  const local = casablancaFields(rounded);
+  const localAsUtcMs = Date.parse(`${local.date}T${local.time}:00Z`);
+  const offsetMinutes = Math.round((localAsUtcMs - roundedMs) / 60000);
+  if (![0, 60].includes(offsetMinutes)) throw new Error("Unsupported Casablanca UTC offset in TikTok scheduler.");
+  return { ...local, offsetMinutes, publishAt: rounded.toISOString() };
 }
 
-async function scheduleVideo({ videoPath, caption, publishAt, accountId }) {
-  const slot = new Date(publishAt).getTime();
+async function selectTikTokScheduleFields(page, target) {
+  const zone = page.locator('button[role="combobox"]').filter({ has: page.locator('svg.timezone-select-icon') }).first();
+  await zone.waitFor({ state: "visible", timeout: 30000 });
+  const requiredZone = target.offsetMinutes === 60 ? /\(GMT\+1\).*?(Algiers|Alger)/i : /\(GMT\+0\).*?(Local Time|heure locale)/i;
+  if (!requiredZone.test(await zone.locator('input').inputValue())) {
+    await zone.click();
+    await page.getByText(requiredZone).last().click();
+  }
+  const chosenZone = await zone.locator('input').inputValue();
+  if (!requiredZone.test(chosenZone)) throw new Error(`TikTok did not retain the requested schedule timezone: ${chosenZone}`);
+
+  const datePicker = page.locator('[role="combobox"]').filter({ has: page.locator('[data-icon="Calendar"]') }).first();
+  await datePicker.click();
+  const targetYear = Number(target.date.slice(0, 4));
+  const targetMonth = Number(target.date.slice(5, 7));
+  const day = String(Number(target.date.slice(8, 10)));
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    const monthText = await page.locator('button.DatePicker__titleMonth').innerText();
+    const yearText = await page.locator('button.DatePicker__titleYear').innerText();
+    const displayedMonth = new Date(`${monthText} 1, ${yearText}`).getUTCMonth() + 1;
+    const displayedYear = Number(yearText);
+    if (displayedYear === targetYear && displayedMonth === targetMonth) break;
+    const direction = displayedYear * 12 + displayedMonth < targetYear * 12 + targetMonth ? "next" : "previous";
+    const titleRow = page.locator('button.DatePicker__titleMonth').locator('..');
+    const navigation = titleRow.locator('button');
+    await (direction === "next" ? navigation.last() : navigation.first()).click();
+    if (attempt === 1) throw new Error("TikTok calendar did not reach the target month.");
+  }
+  await page.locator('button.DatePicker__day[data-outside="false"][data-disabled="false"]')
+    .filter({ hasText: new RegExp(`^${day}$`) }).first().click();
+  const displayedDate = (await datePicker.innerText()).trim();
+  const expectedDate = new Intl.DateTimeFormat("en-US", { year: "numeric", month: "short", day: "numeric", timeZone: "UTC" })
+    .format(new Date(`${target.date}T00:00:00Z`));
+  if (displayedDate !== expectedDate) throw new Error(`TikTok date mismatch: ${displayedDate} instead of ${expectedDate}`);
+
+  const timePicker = page.locator('[role="combobox"]').filter({ has: page.locator('[data-icon="Clock"]') }).first();
+  await timePicker.click();
+  const [hour, minute] = target.time.split(":");
+  await page.locator(`button.TimePicker__item[aria-label="Hours ${hour}"]`).click();
+  if (await timePicker.getAttribute("aria-expanded") !== "true") await timePicker.click();
+  await page.locator(`button.TimePicker__item[aria-label="Minutes ${minute}"]`).click();
+  if ((await timePicker.innerText()).trim() !== target.time) {
+    throw new Error(`TikTok time mismatch: ${(await timePicker.innerText()).trim()} instead of ${target.time}`);
+  }
+}
+
+async function verifyTikTokScheduledRow(page, target) {
+  const deadline = Date.now() + 90000;
+  while (!/\/tiktokstudio\/content(?:\?|$)/.test(page.url())) {
+    if (Date.now() > deadline) throw new Error("TikTok did not open its Posts page after Schedule.");
+    await page.waitForTimeout(1000);
+  }
+  const labels = page.locator('[data-tt="components_PublishStageLabel_TUXText"]');
+  await labels.first().waitFor({ state: "visible", timeout: 30000 });
+  const date = new Date(target.publishAt);
+  const expectedMonthDay = new Intl.DateTimeFormat("en-US", {
+    timeZone: "Africa/Casablanca", month: "short", day: "numeric"
+  }).format(date);
+  const expectedTime = new Intl.DateTimeFormat("en-US", {
+    timeZone: "Africa/Casablanca", hour: "numeric", minute: "2-digit", hour12: true
+  }).format(date).replace(/\s+/g, " ");
+  const expectedZone = target.offsetMinutes === 60 ? "GMT+1" : "GMT+0";
+  const observed = (await labels.allInnerTexts()).map(value => value.replace(/\s+/g, " ").trim());
+  if (!observed.some(value => value.includes(expectedMonthDay) && value.includes(expectedTime) && value.includes(expectedZone))) {
+    throw new Error(`TikTok Posts did not show the requested scheduled time: ${expectedMonthDay}, ${expectedTime} (${expectedZone}).`);
+  }
+}
+
+async function waitForTikTokContentCheck(page) {
+  const deadline = Date.now() + 15 * 60 * 1000;
+  while (Date.now() < deadline) {
+    const body = await page.locator("body").innerText().catch(() => "");
+    if (/No issues found|Aucun problème (?:trouvé|détecté)/i.test(body)) return;
+    if (/Issues found|Problèmes? détectés?/i.test(body)) {
+      throw new Error("TikTok reported a content-check issue; schedule was not submitted.");
+    }
+    if (!/Checking in progress|Vérification en cours|Content check lite|Vérification de contenu/i.test(body)) return;
+    await page.waitForTimeout(2000);
+  }
+  throw new Error("TikTok content check did not finish within 15 minutes; schedule was not submitted.");
+}
+
+async function scheduleVideo({ videoPath, caption, publishAt, resolvePublishAt, accountId }) {
+  const requestedPublishAt = typeof resolvePublishAt === "function" ? resolvePublishAt() : publishAt;
+  const slot = new Date(requestedPublishAt).getTime();
   if (!Number.isFinite(slot) || slot < Date.now() + 30 * 60 * 1000 || slot > Date.now() + 10 * 24 * 60 * 60 * 1000) {
     return { ok: false, error: "TikTok browser scheduling requires a slot 30 minutes to 10 days ahead." };
   }
@@ -1301,26 +1399,11 @@ async function scheduleVideo({ videoPath, caption, publishAt, accountId }) {
     await setVideoFile(page, path.resolve(videoPath));
     uploaded = true;
     await setCaption(page, caption || config.defaultCaption);
-    const toggle = page.getByRole("switch", { name: /schedule|programmer|planifier|جدولة/i });
-    if (await toggle.count()) {
-      if (await toggle.first().getAttribute("aria-checked") !== "true") await toggle.first().click();
-    } else {
-      const label = page.getByText(/^(schedule|programmer|planifier|جدولة)$/i).first();
-      if (!await label.count()) throw new Error("TikTok did not expose the Schedule switch.");
-      await label.click();
-    }
-    const target = casablancaFields(publishAt);
-    const dateReady = await fillFirstVisible([
-      page.locator('input[type="date"]'),
-      page.getByLabel(/date|jour|تاريخ/i),
-      page.locator('input[placeholder*="date" i]')
-    ], target.date);
-    const timeReady = await fillFirstVisible([
-      page.locator('input[type="time"]'),
-      page.getByLabel(/time|heure|وقت/i),
-      page.locator('input[placeholder*="time" i]')
-    ], target.time);
-    if (!dateReady || !timeReady) throw new Error("TikTok did not retain the requested schedule date and time.");
+    await page.locator('input[type="radio"][value="schedule"]').check({ force: true });
+    const confirmedPublishAt = typeof resolvePublishAt === "function" ? resolvePublishAt() : requestedPublishAt;
+    const target = tiktokScheduleFields(confirmedPublishAt);
+    if (new Date(target.publishAt).getTime() < Date.now() + 30 * 60 * 1000) throw new Error("TikTok schedule needs at least 30 minutes after rounding to five minutes.");
+    await selectTikTokScheduleFields(page, target);
     const scheduleButton = page.getByRole("button", { name: /^(schedule|programmer|planifier|جدولة)$/i }).last();
     await scheduleButton.waitFor({ state: "visible", timeout: 30000 });
     const deadline = Date.now() + 30 * 60 * 1000;
@@ -1328,11 +1411,22 @@ async function scheduleVideo({ videoPath, caption, publishAt, accountId }) {
       if (Date.now() > deadline) throw new Error("TikTok upload did not finish within 30 minutes.");
       await page.waitForTimeout(1000);
     }
+    await waitForTikTokContentCheck(page);
     await scheduleButton.click();
-    const confirmation = page.getByText(/scheduled successfully|post scheduled|video scheduled|programmé|planifié|تمت الجدولة/i).first();
-    await confirmation.waitFor({ state: "visible", timeout: 60000 });
-    return { ok: true, uploaded: true, scheduled: true, publishAt, platformPostId: null, platformState: "schedule_accepted" };
+    await page.waitForTimeout(1000);
+    const prematurePostDialog = page.getByText(/Continue to post\?|Continuer (?:à|a) publier/i).first();
+    if (await prematurePostDialog.isVisible().catch(() => false)) {
+      await page.getByRole("button", { name: /^(Cancel|Annuler)$/i }).last().click();
+      await waitForTikTokContentCheck(page);
+      await scheduleButton.click();
+      if (await prematurePostDialog.isVisible().catch(() => false)) {
+        throw new Error("TikTok still requests Post now; refusing an immediate publication.");
+      }
+    }
+    await verifyTikTokScheduledRow(page, target);
+    return { ok: true, uploaded: true, scheduled: true, publishAt: target.publishAt, platformPostId: null, platformState: "scheduled_row_confirmed" };
   } catch (error) {
+    await page.screenshot({ path: path.resolve(config.projectRoot, "logs", "tiktok-schedule-error.png"), fullPage: true }).catch(() => {});
     return { ok: false, uploaded, error: error.message };
   } finally {
     if (reusedLoginContext) await page.close().catch(() => {});
@@ -1351,5 +1445,6 @@ module.exports = {
     getPublishCandidateScore,
     isLikelyPublishCandidateInfo,
     casablancaFields,
+    tiktokScheduleFields,
   },
 };

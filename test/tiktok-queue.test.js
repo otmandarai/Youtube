@@ -1,0 +1,55 @@
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const os = require("node:os");
+const path = require("node:path");
+const { Database } = require("../src/database");
+const { QueueRunner } = require("../src/queue-runner");
+const { ClipsmithBridge } = require("../src/clipsmith-bridge");
+const { _private: tiktokUi } = require("../src/tiktok-uploader");
+
+test("TikTok rounds a scheduled instant to its five-minute picker", () => {
+  const fields = tiktokUi.tiktokScheduleFields("2026-12-10T21:04:00Z");
+  assert.equal(fields.publishAt, "2026-12-10T21:05:00.000Z");
+  assert.equal(fields.date, "2026-12-10");
+  assert.equal(fields.time, "21:05");
+  assert.equal(fields.offsetMinutes, 0);
+});
+
+test("new Clipsmith bridge defaults include TikTok", () => {
+  const folder = fs.mkdtempSync(path.join(os.tmpdir(), "autosocial-tiktok-bridge-"));
+  try {
+    const bridge = new ClipsmithBridge({ configPath: path.join(folder, "missing.json") });
+    assert.deepEqual(bridge.config.targetPlatforms, ["youtube", "facebook", "tiktok"]);
+  } finally { fs.rmSync(folder, { recursive: true, force: true }); }
+});
+
+test("TikTok browser queue schedules one video per tick and holds an unconfirmed upload", async () => {
+  const folder = fs.mkdtempSync(path.join(os.tmpdir(), "autosocial-tiktok-queue-"));
+  try {
+    const db = new Database(path.join(folder, "db.json"));
+    db.updateScheduleConfig({ autoPlatforms: ["tiktok"], isPaused: false });
+    const now = Date.now();
+    const items = [];
+    for (let i = 0; i < 3; i++) {
+      const video = db.addVideo({ title: `TikTok ${i}`, filePath: __filename });
+      const slotTime = new Date(now + (2 + i) * 24 * 60 * 60 * 1000).toISOString();
+      items.push(db.addToQueue({ videoId: video.id, platform: "tiktok", slotTime, slotDate: slotTime.slice(0, 10) }));
+    }
+    let uploads = 0;
+    const runner = new QueueRunner({ dbInstance: db, tiktokService: {
+      getLoginSessionStatus: async () => ({ saved: true }),
+      postSingleVideo: async ({ publishAt }) => {
+        uploads++;
+        return { ok: true, scheduled: true, publishAt, platformState: "schedule_accepted" };
+      }
+    } });
+    await runner.processPlatformQueue("default", "tiktok");
+    assert.equal(uploads, 1);
+    assert.equal(db.getQueueItemById(items[0].id).status, "Scheduled");
+    db.updateQueueItem(items[1].id, { status: "Uploaded", platformPostId: null });
+    const blocked = await runner.processPlatformQueue("default", "tiktok");
+    assert.equal(blocked.reason, "earlier_native_upload_unconfirmed");
+    assert.equal(uploads, 1);
+  } finally { fs.rmSync(folder, { recursive: true, force: true }); }
+});
