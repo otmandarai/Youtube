@@ -28,6 +28,25 @@ test("TikTok continues when content check is no longer in progress", async () =>
   }), "scheduled_externally");
 });
 
+test("TikTok waits for a newly scheduled row to appear in Posts", async () => {
+  const target = tiktokUi.tiktokScheduleFields("2026-12-14T17:06:00Z");
+  let reads = 0;
+  const page = {
+    url: () => "https://www.tiktok.com/tiktokstudio/content",
+    locator: () => ({
+      first: () => ({ waitFor: async () => {} }),
+      allInnerTexts: async () => {
+        reads++;
+        return reads === 1 ? ["Dec 14, 1:20 PM (GMT+0) Casablanca"]
+          : ["Dec 14, 5:10\u202fPM (GMT+0) Casablanca"];
+      }
+    }),
+    waitForTimeout: async () => {}
+  };
+  await tiktokUi.verifyTikTokScheduledRow(page, target);
+  assert.equal(reads, 2);
+});
+
 test("new Clipsmith bridge defaults include TikTok", () => {
   const folder = fs.mkdtempSync(path.join(os.tmpdir(), "autosocial-tiktok-bridge-"));
   try {
