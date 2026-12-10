@@ -54,11 +54,11 @@ function switchNav(viewId) {
     clipsmith: { t: "Clipsmith AI Studio", s: "Turn long videos into viral shorts & auto-bridge to YouTube/Facebook" },
     library: { t: "Central Video Library (FIFO)", s: "Ordered strictly by arrival sequence (#1 oldest first)" },
     queue: { t: "30-Day Casablanca Schedule", s: "Africa/Casablanca • 4 daily slots per platform" },
-    oauth: { t: "الحسابات والجلسات", s: "جلسات Chrome ليوتيوب وفيسبوك، وOAuth لبقية المنصات" },
+    oauth: { t: "الحسابات والجلسات", s: "Chrome للجدولة على كل المنصات؛ API اختياري للحالة والمشاهدات" },
     youtube: { t: "YouTube Studio", s: "رفع الفيديو وضبط Schedule من واجهة Studio" },
     facebook: { t: "Facebook Page Reels", s: "رفع Reels والجدولة من واجهة Facebook" },
-    tiktok: { t: "TikTok Content Posting", s: "Official TikTok OAuth 2.0 API publishing" },
-    instagram: { t: "Instagram Reels", s: "Meta Content Publishing & browser automation" },
+    tiktok: { t: "TikTok Content Posting", s: "Schedule through TikTok Studio in Chrome" },
+    instagram: { t: "Instagram Reels", s: "Schedule through Meta Business Suite in Chrome" },
     uniquifier: { t: "Video Uniquifier", s: "FFmpeg speed, color & metadata alterations" },
     autodownload: { t: "Auto Download", s: "Monitor channels and download content" },
     "profile-download": { t: "Profile Downloader", s: "Download videos by creator profile" },
@@ -849,6 +849,7 @@ async function submitScheduleModal() {
   if (document.getElementById("schedPlatYoutube").checked) platforms.push("youtube");
   if (document.getElementById("schedPlatFacebook").checked) platforms.push("facebook");
   if (document.getElementById("schedPlatTiktok").checked) platforms.push("tiktok");
+  if (document.getElementById("schedPlatInstagram")?.checked) platforms.push("instagram");
 
   if (!platforms.length) {
     return alert("Select at least one target platform.");
@@ -1084,10 +1085,12 @@ async function loadFullQueueTable() {
         <td>
           ${q.platformPostId ? `<div class="mono small-text">${escapeHtml(q.platformPostId)}</div>` : "—"}
           ${q.lastConfirmedPlatformState ? `<div class="small-text">${escapeHtml(q.lastConfirmedPlatformState)}</div>` : ""}
+          ${q.apiMetadata ? `<div class="small-text">API: ${escapeHtml(q.apiMetadata.state)}${q.apiMetadata.confirmed ? " ✓" : ""}${Number.isFinite(q.apiMetadata.views) ? ` • ${q.apiMetadata.views.toLocaleString()} views` : ""}</div>` : ""}
         </td>
         <td class="error-cell">${q.lastError ? `<span class="err-text" title="${escapeHtml(q.lastError)}">${escapeHtml(q.lastError.slice(0, 80))}</span>` : "—"}</td>
         <td>
-          ${q.status === "Pending" && ["youtube", "facebook"].includes(q.platform) ? `
+          ${q.platformPostId || (["tiktok", "instagram"].includes(q.platform) && ["Scheduled", "Published"].includes(q.status)) ? `<button class="control-btn-small" onclick="refreshQueueMetadata('${q.id}')" title="Refresh platform status and views via API">API ↻</button>` : ""}
+          ${q.status === "Pending" && ["youtube", "facebook", "tiktok", "instagram"].includes(q.platform) ? `
             <button class="control-btn-small" onclick="triggerUploadItem('${q.id}')" title="Pre-upload & schedule now"><i class="ph ph-cloud-arrow-up"></i></button>
           ` : ""}
           ${q.platform === "facebook" && q.status === "Uploaded" && !q.platformPostId ? `
@@ -1100,6 +1103,19 @@ async function loadFullQueueTable() {
       </tr>
     `).join("");
   } catch (_) {}
+}
+
+async function refreshQueueMetadata(id) {
+  const response = await fetch(`/api/queue/item/${encodeURIComponent(id)}/refresh-metadata`, { method: "POST" });
+  const result = await response.json();
+  if (!result.ok) return alert(result.error || "Could not refresh API data.");
+  if (!result.metadata.available) {
+    const reason = result.metadata.reason === "api_not_connected" ? "API credentials are not connected for this platform." :
+      result.metadata.reason === "missing_platform_id" ? "The platform video ID is unavailable." :
+        "Platform API data is unavailable right now.";
+    alert(reason);
+  }
+  await loadFullQueueTable();
 }
 
 async function triggerUploadItem(id) {
@@ -1394,7 +1410,7 @@ async function disconnectOAuth(platform) {
 // ---------- View 6: Independent Platform Tabs ----------
 async function loadPlatformTab(platform) {
   try {
-    const statusPath = ["youtube", "facebook"].includes(platform)
+    const statusPath = ["youtube", "facebook", "tiktok", "instagram"].includes(platform)
       ? "/api/browser-session/" + platform + "/status"
       : "/api/oauth/all-statuses";
     const [statusRes, queueRes] = await Promise.all([
@@ -1403,7 +1419,7 @@ async function loadPlatformTab(platform) {
     ]);
     const statusData = await statusRes.json();
     const queueData = await queueRes.json();
-    const st = ["youtube", "facebook"].includes(platform)
+    const st = ["youtube", "facebook", "tiktok", "instagram"].includes(platform)
       ? { connected: Boolean(statusData.saved), profile: null, sessionOpen: Boolean(statusData.open) }
       : statusData.statuses?.[platform];
 
@@ -1416,7 +1432,7 @@ async function loadPlatformTab(platform) {
         banner.innerHTML = `
           <div class="banner-row">
             <div>
-              <strong>${platform === "youtube" ? "جلسة YouTube محفوظة" : "جلسة Facebook محفوظة"}</strong>
+              <strong>جلسة ${escapeHtml(platform)} محفوظة</strong>
               <span class="mono small-text">${st.sessionOpen ? "Chrome مفتوح" : "سيُعاد استخدام الجلسة عند الحاجة"}</span>
             </div>
             <span class="badge-status connected">متصل</span>
@@ -1451,13 +1467,14 @@ async function loadPlatformTab(platform) {
 }
 
 async function openBrowserSession(platform) {
-  const button = document.getElementById(platform === "youtube" ? "ytBrowserLoginBtn" : "fbBrowserLoginBtn");
+  const button = document.getElementById(platform === "youtube" ? "ytBrowserLoginBtn" :
+    platform === "facebook" ? "fbBrowserLoginBtn" : null);
   if (button) button.disabled = true;
   try {
     const response = await fetch("/api/browser-session/" + platform + "/open", { method: "POST" });
     const result = await response.json();
     if (!result.ok) throw new Error(result.error || "تعذر فتح Chrome");
-    alert("تم فتح Chrome لتسجيل الدخول إلى " + (platform === "youtube" ? "YouTube" : "Facebook") + ". سجّل الدخول في النافذة التي ظهرت؛ ستُحفظ الجلسة لهذا الحساب.");
+    alert("تم فتح Chrome لتسجيل الدخول إلى " + (platform === "instagram" ? "Meta Business Suite" : platform) + ". سجّل الدخول في النافذة التي ظهرت؛ ستُحفظ الجلسة لهذا الحساب.");
     await loadPlatformTab(platform);
     await loadOAuthStatuses();
     await loadOverview();

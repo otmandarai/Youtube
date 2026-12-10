@@ -40,6 +40,8 @@ function getFacebookOAuthConfig() {
     scopes: [
       "pages_show_list",
       "pages_read_engagement",
+      "pages_manage_engagement",
+      "read_insights",
       "pages_manage_posts",
       "publish_video"
     ]
@@ -54,6 +56,7 @@ function getInstagramOAuthConfig() {
     apiVersion: (process.env.META_GRAPH_VERSION || "v21.0").trim(),
     scopes: [
       "instagram_basic",
+      "instagram_manage_insights",
       "instagram_content_publish",
       "pages_show_list"
     ]
@@ -67,6 +70,7 @@ function getTikTokOAuthConfig() {
     redirectUri: readConfigVar("TIKTOK_REDIRECT_URI"),
     scopes: [
       "user.info.basic",
+      "video.list",
       "video.upload",
       "video.publish"
     ]

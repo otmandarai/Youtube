@@ -933,7 +933,24 @@ async function getReelComposerStage(page) {
   }).catch(() => null);
 }
 
-async function uploadReel({ videoPath, caption, publishAt, accountId, resolvePublishAt }) {
+async function selectInstagramOnlyDestination(page, pageName) {
+  if (!pageName) throw new Error("The linked Facebook Page has no identifiable name; refusing cross-posting.");
+  const postTo = page.getByRole("combobox", { name: /post to|publier sur|النشر في/i }).first();
+  if (!await postTo.count()) throw new Error("Meta Business Suite did not expose the Post to selector for Instagram.");
+  await postTo.click();
+  const instagram = page.getByRole("checkbox", { name: /instagram/i }).first();
+  if (!await instagram.count()) throw new Error("No linked Instagram account was offered in Post to.");
+  await instagram.check();
+  const facebook = page.getByRole("checkbox", { name: new RegExp(`^${String(pageName).replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`, "i") }).first();
+  if (!await facebook.count()) throw new Error("Could not identify the Facebook destination; refusing cross-posting.");
+  await facebook.uncheck();
+  if (!await instagram.isChecked() || await facebook.isChecked()) {
+    throw new Error("Instagram-only destination was not retained; refusing cross-posting.");
+  }
+  await postTo.click().catch(() => {});
+}
+
+async function uploadReel({ videoPath, caption, publishAt, accountId, resolvePublishAt, targetPlatform = "facebook" }) {
   if (resolvePublishAt) publishAt = await resolvePublishAt(publishAt);
   const slot = new Date(publishAt || "").getTime();
   if (!Number.isFinite(slot) || slot <= Date.now() + 30 * 60 * 1000) {
@@ -997,6 +1014,10 @@ async function uploadReel({ videoPath, caption, publishAt, accountId, resolvePub
       if (!openedComposer) throw new Error("Facebook did not expose its Reel composer. Open Business Suite, select the Page, and retry.");
     }
     await assertSelectedPage(page, expectedPage);
+
+    if (targetPlatform === "instagram") {
+      await selectInstagramOnlyDestination(page, expectedPage.name);
+    }
 
     // Always use Add Video; the first generic file input may belong to Add Photos.
     const addVideoLabel = /add video|ajouter.{0,16}vidéo|ajouter.{0,16}video|إضافة.{0,12}فيديو/i;
@@ -1413,6 +1434,9 @@ async function uploadReel({ videoPath, caption, publishAt, accountId, resolvePub
     }
 
     // Only the explicit Schedule action is allowed. Publish / Share buttons are never clicked.
+    if (targetPlatform === "instagram") {
+      await selectInstagramOnlyDestination(page, expectedPage.name);
+    }
     const scheduleButton = await findFooterScheduleButton(uiScopes());
     await page.screenshot({ path: path.resolve(config.projectRoot, "last-facebook-schedule-before.png"), fullPage: false }).catch(() => {});
     if (!scheduleButton || !await clickVisible(page, scheduleButton)) {

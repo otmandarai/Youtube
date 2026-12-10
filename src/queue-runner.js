@@ -1,10 +1,12 @@
 const fs = require("fs");
 const { db: defaultDb } = require("./database");
-const { oauthManager, tiktokProvider } = require("./oauth");
+const { oauthManager } = require("./oauth");
 const { connectionManager } = require("./connection-manager");
 const { reconcileExpiredPendingSlots, ensureNativeScheduleLeadTime } = require("./scheduler");
 const youtubePostService = require("./youtube-post-service");
 const facebookPostService = require("./facebook-post-service");
+const tiktokPostService = require("./tiktok-post-service");
+const instagramPostService = require("./instagram-browser-schedule-service");
 
 const DAILY_LIMIT_COOLDOWN_MS = 24 * 60 * 60 * 1000; // 24 hours
 const UPLOAD_VERIFICATION_RETRY_MS = 30 * 1000;
@@ -15,12 +17,6 @@ function isFacebookSubmittedButUnlisted(item) {
     /Facebook scheduled the Reel, but its Post details panel did not expose the ID|The Reel did not appear in Facebook's Scheduled posts list/i.test(item.lastError || "");
 }
 const YOUTUBE_SCHEDULE_ADJUSTMENT_MS = 10 * 60 * 1000;
-
-// Optional Playwright fallback ONLY for Instagram
-let instagramPlaywright = null;
-try {
-  instagramPlaywright = require("./instagram-uploader");
-} catch (_) {}
 
 function isDailyUploadLimitError(platform, msg) {
   const lower = String(msg || "").toLowerCase();
@@ -54,6 +50,8 @@ class QueueRunner {
     this.db = options.dbInstance || defaultDb;
     this.youtubeService = options.youtubeService || youtubePostService;
     this.facebookService = options.facebookService || facebookPostService;
+    this.tiktokService = options.tiktokService || tiktokPostService;
+    this.instagramService = options.instagramService || instagramPostService;
     this.oauth = options.oauthManager || oauthManager;
     this.connMgr = options.connectionManager || connectionManager;
     this.interval = null;
@@ -358,14 +356,17 @@ class QueueRunner {
       }
 
       const slotTimeMs = new Date(item.slotTime).getTime();
-      const isNativePlatform = ["youtube", "facebook"].includes(platform);
+      const isNativePlatform = ["youtube", "facebook", "tiktok", "instagram"].includes(platform);
 
       if (isNativePlatform) {
-        // YouTube and Facebook are always scheduled through their browser UIs.
+        // These platforms are scheduled through their browser UIs.
         // Never fall through to the immediate publish path for a near/past slot.
         const minimumLeadMs = 30 * 60 * 1000;
         if (!config.autoNativeSchedule || slotTimeMs <= nowMs + minimumLeadMs) break;
-        const service = platform === "youtube" ? this.youtubeService : this.facebookService;
+        if (platform === "tiktok" && slotTimeMs > nowMs + 10 * 24 * 60 * 60 * 1000) break;
+        const service = platform === "youtube" ? this.youtubeService :
+          platform === "facebook" ? this.facebookService :
+            platform === "tiktok" ? this.tiktokService : this.instagramService;
         const session = await service.getLoginSessionStatus({ accountId });
         if (!session?.saved && !session?.open) break;
         const res = await this.attemptNativeSchedule(item, nowMs);
@@ -387,7 +388,7 @@ class QueueRunner {
           break;
         }
       } else {
-        // Slot is in the future for local-dispatch platform (TikTok/Instagram)
+        // Slot is in the future for a platform without native browser scheduling.
         break;
       }
     }
@@ -400,7 +401,7 @@ class QueueRunner {
    */
   async processPendingNativeSchedules(filter = {}) {
     const accountId = filter.accountId || this.db.getActiveAccountId();
-    const platforms = filter.platform ? [filter.platform] : ["youtube", "facebook"];
+    const platforms = filter.platform ? [filter.platform] : ["youtube", "facebook", "tiktok", "instagram"];
     for (const p of platforms) {
       await this.processPlatformQueue(accountId, p);
     }
@@ -605,6 +606,24 @@ class QueueRunner {
           contentType: item.contentType || "reel",
           accountId: item.accountId
         });
+      } else if (item.platform === "tiktok") {
+        res = await this.tiktokService.postSingleVideo({
+          videoPath: video.filePath,
+          title: item.customCaption || video.title,
+          description: video.description,
+          hashtags: video.hashtags,
+          publishAt: item.slotTime,
+          accountId: item.accountId
+        });
+      } else if (item.platform === "instagram") {
+        res = await this.instagramService.postSingleVideo({
+          videoPath: video.filePath,
+          title: item.customCaption || video.title,
+          description: video.description,
+          hashtags: video.hashtags,
+          publishAt: item.slotTime,
+          accountId: item.accountId
+        });
       } else {
         throw new Error(`Native cloud scheduling is not supported for ${item.platform}.`);
       }
@@ -697,8 +716,8 @@ class QueueRunner {
   }
 
   async publishItem(item, nowMs = Date.now()) {
-    if (["youtube", "facebook"].includes(item.platform)) {
-      return this.handlePublishError(item, new Error("Immediate publishing is disabled for YouTube and Facebook. Use a future browser schedule."), nowMs);
+    if (["youtube", "facebook", "tiktok", "instagram"].includes(item.platform)) {
+      return this.handlePublishError(item, new Error("Immediate publishing is disabled. Use a future browser schedule."), nowMs);
     }
     const video = this.db.getVideoById(item.videoId);
     if (!video || !fs.existsSync(video.filePath)) {
@@ -775,27 +794,9 @@ class QueueRunner {
       throw new Error("Immediate Facebook publishing is disabled. A future Reel schedule is required.");
     }
 
-    if (platform === "tiktok") {
-      const oauthStatus = await this.oauth.getStatus(accountId, "tiktok");
-      if (oauthStatus.connected) {
-        const conn = await this.connMgr.verifyConnectionForPublishing(accountId, "tiktok");
-        return await tiktokProvider.uploadAndPublish({
-          accessToken: conn.accessToken,
-          videoPath: video.filePath,
-          title: item.customCaption || video.title,
-          description: video.description,
-          hashtags: video.hashtags
-        });
-      }
-      throw new Error("TikTok is not connected via OAuth 2.0. Please connect TikTok in Accounts.");
-    }
+    if (platform === "tiktok") throw new Error("Immediate TikTok publishing is disabled. Use a future browser schedule.");
 
-    if (platform === "instagram") {
-      if (instagramPlaywright && typeof instagramPlaywright.postVideo === "function") {
-        return await instagramPlaywright.postVideo(video.filePath, item.customCaption || video.title, accountId);
-      }
-      throw new Error("Instagram uploader is not configured.");
-    }
+    if (platform === "instagram") throw new Error("Immediate Instagram publishing is disabled. Use a future browser schedule.");
 
     throw new Error(`Unsupported platform: ${platform}`);
   }

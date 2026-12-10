@@ -1159,11 +1159,12 @@ async function startLoginSession() {
   return { ok: true, alreadyOpen: false, url: page.url() };
 }
 
-async function getLoginSessionStatus() {
+async function getLoginSessionStatus({ accountId } = {}) {
   const activeAccount = await getActiveAccount();
-  const saved = await hasSavedPlatformSession("tiktok", activeAccount.id);
+  const targetAccountId = accountId || activeAccount.id;
+  const saved = await hasSavedPlatformSession("tiktok", targetAccountId);
   return {
-    open: Boolean(loginSessionContext) && loginSessionAccountId === activeAccount.id,
+    open: Boolean(loginSessionContext) && loginSessionAccountId === targetAccountId,
     saved,
   };
 }
@@ -1251,14 +1252,99 @@ async function uploadVideo({ videoPath, caption, source, accountId }) {
   }
 }
 
+function casablancaFields(publishAt) {
+  const date = new Date(publishAt);
+  if (!Number.isFinite(date.getTime())) throw new Error("Invalid TikTok schedule time.");
+  const parts = Object.fromEntries(new Intl.DateTimeFormat("en-US", {
+    timeZone: "Africa/Casablanca", year: "numeric", month: "2-digit", day: "2-digit",
+    hour: "2-digit", minute: "2-digit", hourCycle: "h23"
+  }).formatToParts(date).map(part => [part.type, part.value]));
+  return { date: `${parts.year}-${parts.month}-${parts.day}`, time: `${parts.hour}:${parts.minute}` };
+}
+
+async function fillFirstVisible(locators, value) {
+  for (const locator of locators) {
+    const count = await locator.count();
+    for (let i = 0; i < count; i += 1) {
+      const field = locator.nth(i);
+      if (!await field.isVisible().catch(() => false)) continue;
+      try {
+        await field.fill(value);
+        await field.dispatchEvent("change");
+        if ((await field.inputValue()) === value) return true;
+      } catch {
+        // A custom calendar may expose a read-only input. Try the next field.
+      }
+    }
+  }
+  return false;
+}
+
+async function scheduleVideo({ videoPath, caption, publishAt, accountId }) {
+  const slot = new Date(publishAt).getTime();
+  if (!Number.isFinite(slot) || slot < Date.now() + 30 * 60 * 1000 || slot > Date.now() + 10 * 24 * 60 * 60 * 1000) {
+    return { ok: false, error: "TikTok browser scheduling requires a slot 30 minutes to 10 days ahead." };
+  }
+  const reusedLoginContext = loginSessionContext && loginSessionAccountId === accountId;
+  const context = reusedLoginContext ? loginSessionContext : await openPersistentContext(accountId);
+  const page = context.pages()[0] || await context.newPage();
+  let uploaded = false;
+  try {
+    await gotoUploadPage(page);
+    const browserTimezone = await page.evaluate(() => Intl.DateTimeFormat().resolvedOptions().timeZone);
+    if (browserTimezone !== "Africa/Casablanca") throw new Error("TikTok browser timezone must be Africa/Casablanca.");
+    await setVideoFile(page, path.resolve(videoPath));
+    uploaded = true;
+    await setCaption(page, caption || config.defaultCaption);
+    const toggle = page.getByRole("switch", { name: /schedule|programmer|planifier|جدولة/i });
+    if (await toggle.count()) {
+      if (await toggle.first().getAttribute("aria-checked") !== "true") await toggle.first().click();
+    } else {
+      const label = page.getByText(/^(schedule|programmer|planifier|جدولة)$/i).first();
+      if (!await label.count()) throw new Error("TikTok did not expose the Schedule switch.");
+      await label.click();
+    }
+    const target = casablancaFields(publishAt);
+    const dateReady = await fillFirstVisible([
+      page.locator('input[type="date"]'),
+      page.getByLabel(/date|jour|تاريخ/i),
+      page.locator('input[placeholder*="date" i]')
+    ], target.date);
+    const timeReady = await fillFirstVisible([
+      page.locator('input[type="time"]'),
+      page.getByLabel(/time|heure|وقت/i),
+      page.locator('input[placeholder*="time" i]')
+    ], target.time);
+    if (!dateReady || !timeReady) throw new Error("TikTok did not retain the requested schedule date and time.");
+    const scheduleButton = page.getByRole("button", { name: /^(schedule|programmer|planifier|جدولة)$/i }).last();
+    await scheduleButton.waitFor({ state: "visible", timeout: 30000 });
+    const deadline = Date.now() + 30 * 60 * 1000;
+    while (await scheduleButton.isDisabled().catch(() => true)) {
+      if (Date.now() > deadline) throw new Error("TikTok upload did not finish within 30 minutes.");
+      await page.waitForTimeout(1000);
+    }
+    await scheduleButton.click();
+    const confirmation = page.getByText(/scheduled successfully|post scheduled|video scheduled|programmé|planifié|تمت الجدولة/i).first();
+    await confirmation.waitFor({ state: "visible", timeout: 60000 });
+    return { ok: true, uploaded: true, scheduled: true, publishAt, platformPostId: null, platformState: "schedule_accepted" };
+  } catch (error) {
+    return { ok: false, uploaded, error: error.message };
+  } finally {
+    if (reusedLoginContext) await page.close().catch(() => {});
+    else await context.close().catch(() => {});
+  }
+}
+
 module.exports = {
   startLoginSession: startLoginSessionCli,
   startDashboardLoginSession: startLoginSession,
   getLoginSessionStatus,
   closeLoginSession,
   uploadVideo,
+  scheduleVideo,
   _private: {
     getPublishCandidateScore,
     isLikelyPublishCandidateInfo,
+    casablancaFields,
   },
 };

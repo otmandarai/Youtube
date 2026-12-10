@@ -30,6 +30,7 @@ const { oauthManager } = require("./oauth");
 const { getSafeOAuthConfigSummary } = require("./oauth-config");
 const { connectionManager } = require("./connection-manager");
 const { queueRunner } = require("./queue-runner");
+const { refreshQueueItemMetadata, startMetadataPolling } = require("./platform-metadata");
 const { clipsmithController } = require("./clipsmith-controller");
 const { clipsmithBridge } = require("./clipsmith-bridge");
 
@@ -42,6 +43,7 @@ const {
 
 const youtubeBrowser = require("./youtube-uploader");
 const facebookBrowser = require("./facebook-uploader");
+const tiktokBrowser = require("./tiktok-uploader");
 
 const {
   getState,
@@ -214,9 +216,10 @@ async function createServer() {
       };
 
       const platformStatuses = await connectionManager.getAllConnections(active.id);
-      const [youtubeSession, facebookSession] = await Promise.all([
+      const [youtubeSession, facebookSession, tiktokSession] = await Promise.all([
         youtubeBrowser.getLoginSessionStatus(),
-        facebookBrowser.getLoginSessionStatus()
+        facebookBrowser.getLoginSessionStatus(),
+        tiktokBrowser.getLoginSessionStatus()
       ]);
       platformStatuses.youtube = {
         connected: Boolean(youtubeSession.saved),
@@ -225,6 +228,14 @@ async function createServer() {
       platformStatuses.facebook = {
         connected: Boolean(facebookSession.saved),
         profile: { name: facebookSession.saved ? "Facebook Page session saved" : "Not signed in" }
+      };
+      platformStatuses.tiktok = {
+        connected: Boolean(tiktokSession.saved),
+        profile: { name: tiktokSession.saved ? "TikTok Chrome session saved" : "Not signed in" }
+      };
+      platformStatuses.instagram = {
+        connected: Boolean(facebookSession.saved),
+        profile: { name: facebookSession.saved ? "Meta Business Suite session saved" : "Not signed in" }
       };
 
       const upcoming = queue
@@ -349,6 +360,14 @@ async function createServer() {
     });
   });
 
+  app.post("/api/queue/item/:id/refresh-metadata", async (req, res) => {
+    const item = db.getQueueItemById(req.params.id);
+    if (!item) return res.status(404).json({ ok: false, error: "Queue item not found" });
+    if (item.accountId !== db.getActiveAccountId()) return res.status(403).json({ ok: false, error: "Item belongs to another account" });
+    const metadata = await refreshQueueItemMetadata(item.id);
+    res.json({ ok: true, metadata, item: db.getQueueItemById(item.id) });
+  });
+
   app.post("/api/queue/schedule-batch", async (req, res) => {
     try {
       const active = await getActiveAccount();
@@ -370,7 +389,7 @@ async function createServer() {
           platform,
           allowDuplicates: Boolean(allowDuplicates),
           startFromDate: startFromDate || null,
-          contentType: platform === "facebook" ? "reel" : (contentType || "video")
+          contentType: ["facebook", "instagram"].includes(platform) ? "reel" : (contentType || "video")
         });
       }
 
@@ -410,13 +429,14 @@ async function createServer() {
             platform,
             dateStr: date,
             timeStr: time,
-            contentType: platform === "facebook" ? "reel" : "video",
+            contentType: ["facebook", "instagram"].includes(platform) ? "reel" : "video",
             customCaption,
             allowDuplicate: Boolean(allowDuplicate)
           });
 
-          if (uploadImmediately && ["youtube", "facebook"].includes(platform)) {
-            const browser = platform === "youtube" ? youtubeBrowser : facebookBrowser;
+          if (uploadImmediately && ["youtube", "facebook", "tiktok", "instagram"].includes(platform)) {
+            const browser = platform === "youtube" ? youtubeBrowser :
+              platform === "tiktok" ? tiktokBrowser : facebookBrowser;
             const session = await browser.getLoginSessionStatus();
             if (session.saved || session.open) {
               await queueRunner.attemptNativeSchedule(item);
@@ -904,7 +924,9 @@ async function createServer() {
     res.json(await daemons.youtube.runOnce("dashboard"));
   });
 
-  for (const [platform, browser] of [["youtube", youtubeBrowser], ["facebook", facebookBrowser]]) {
+  for (const [platform, browser] of [["youtube", youtubeBrowser], ["facebook", facebookBrowser],
+    ["tiktok", { ...tiktokBrowser, startLoginSession: tiktokBrowser.startDashboardLoginSession }],
+    ["instagram", facebookBrowser]]) {
     app.post("/api/browser-session/" + platform + "/open", async (req, res) => {
       try { res.json(await browser.startLoginSession()); }
       catch (error) { res.status(400).json({ ok: false, error: error.message }); }
@@ -1145,6 +1167,7 @@ async function startDashboardServer() {
       // Only one process can own the dashboard port. Background workers must
       // start after that bind succeeds, or a duplicate process can upload too.
       queueRunner.start(30000);
+      startMetadataPolling();
       clipsmithController.start();
       clipsmithBridge.start();
       syncAuxiliaryOAuthListeners(app);

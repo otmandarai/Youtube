@@ -592,7 +592,7 @@
             <div class="panel-header">
               <div>
                 <h3><i class="ph ph-plugs-connected"></i> الحسابات والجلسات</h3>
-                <p class="panel-desc">YouTube وFacebook يستخدمان جلسات Chrome محفوظة. TikTok وInstagram يواصلان استخدام OAuth.</p>
+                <p class="panel-desc">الجدولة عبر Chrome لكل المنصات؛ ربط API اختياري لقراءة الحالة والمشاهدات.</p>
               </div>
               <div class="panel-actions">
                 <span class="badge-native"><i class="ph ph-shield-check"></i> DPAPI Encrypted Storage</span>
@@ -673,7 +673,7 @@
                     <div id="ttAvatarPlaceholder" class="postiz-avatar-placeholder tt-bg"><i class="ph-fill ph-tiktok-logo"></i></div>
                   </div>
                   <div class="postiz-identity">
-                    <div class="postiz-platform-label">TikTok Content Posting API v2 • OAuth 2.0</div>
+                    <div class="postiz-platform-label">TikTok • Chrome scheduling</div>
                     <h4 id="ttUserDetailName">Not Connected</h4>
                     <div class="postiz-id-line mono" id="ttUserIdLine">Open ID: —</div>
                   </div>
@@ -681,11 +681,12 @@
                 </div>
                 <div class="postiz-token-meta">
                   <div><span>Token Status:</span> <b id="ttTokenValidity">No token</b></div>
-                  <div><span>Scopes:</span> <b id="ttTokenScopes">user.info.basic, video.upload, video.publish</b></div>
-                  <div><span>Dispatch:</span> <b class="green-text">OAuth API at Slot Time</b></div>
+                  <div><span>API scopes:</span> <b id="ttTokenScopes">user.info.basic, video.list</b></div>
+                  <div><span>Scheduling:</span> <b class="green-text">TikTok Studio via Chrome</b></div>
                   <div><span>Redirect URI:</span> <code class="small-text" id="ttRedirectUriDisplay">—</code></div>
                 </div>
                 <div class="postiz-card-actions">
+                  <button class="control-btn-small primary" onclick="openBrowserSession('tiktok')"><i class="ph ph-browser"></i> Open TikTok Chrome Session</button>
                   <button class="control-btn-small primary" id="connectTikTokBtn" onclick="connectOAuth('tiktok')"><i class="ph ph-plug"></i> Connect</button>
                   <button class="control-btn-small hidden" id="reconnectTikTokBtn" onclick="reconnectOAuth('tiktok')"><i class="ph ph-arrows-clockwise"></i> Reconnect</button>
                   <button class="control-btn-small hidden" id="verifyTikTokBtn" onclick="verifyOAuth('tiktok')"><i class="ph ph-check-circle"></i> Verify</button>
@@ -701,7 +702,7 @@
                     <div id="igAvatarPlaceholder" class="postiz-avatar-placeholder ig-bg"><i class="ph-fill ph-instagram-logo"></i></div>
                   </div>
                   <div class="postiz-identity">
-                    <div class="postiz-platform-label">Instagram Graph API • Professional Reels</div>
+                    <div class="postiz-platform-label">Instagram Reels • Meta Business Suite Chrome</div>
                     <h4 id="igAccountDetailName">Not Connected</h4>
                     <div class="postiz-id-line mono" id="igUserIdLine">IG User ID: —</div>
                   </div>
@@ -709,9 +710,10 @@
                 </div>
                 <div class="postiz-token-meta">
                   <div><span>Token Status:</span> <b id="igTokenValidity">No token</b></div>
-                  <div><span>Scopes:</span> <b id="igTokenScopes">instagram_basic, instagram_content_publish</b></div>
+                  <div><span>API scopes:</span> <b id="igTokenScopes">instagram_basic, instagram_manage_insights</b></div>
                 </div>
                 <div class="postiz-card-actions">
+                  <button class="control-btn-small primary" onclick="openBrowserSession('instagram')"><i class="ph ph-browser"></i> Open Meta Chrome Session</button>
                   <button class="control-btn-small primary" id="connectInstagramBtn" onclick="connectOAuth('instagram')"><i class="ph ph-plug"></i> Connect</button>
                   <button class="control-btn-small hidden" id="reconnectInstagramBtn" onclick="reconnectOAuth('instagram')"><i class="ph ph-arrows-clockwise"></i> Reconnect</button>
                   <button class="control-btn-small danger hidden" id="disconnectInstagramBtn" onclick="disconnectOAuth('instagram')"><i class="ph ph-plug-slash"></i> Disconnect</button>
@@ -1020,6 +1022,10 @@
             <label class="checkbox-label">
               <input type="checkbox" id="schedPlatTiktok" value="tiktok" />
               <span><i class="ph-fill ph-tiktok-logo tt-color"></i> TikTok</span>
+            </label>
+            <label class="checkbox-label">
+              <input type="checkbox" id="schedPlatInstagram" value="instagram" />
+              <span><i class="ph-fill ph-instagram-logo ig-color"></i> Instagram Reels</span>
             </label>
           </div>
         </div>
