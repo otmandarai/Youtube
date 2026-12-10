@@ -133,11 +133,24 @@ async function refreshQueueItemMetadata(itemId, { dbInstance = db, oauth = oauth
     if (!item.platformPostId && result.confirmed) updates.platformPostId = id;
     // API confirmation may add archival certainty; an unavailable API must never
     // revoke a browser-confirmed schedule or trigger another upload.
-    if (result.confirmed && ["Published", "Scheduled"].includes(item.status)) {
+    if (result.state === "published" && ["Uploaded", "Scheduled", "Failed"].includes(item.status)) {
+      updates.status = "Published";
+      updates.archived = true;
+      updates.archivedAt = item.archivedAt || checkedAt;
+      updates.lastConfirmedPlatformState = "api_published";
+      updates.lastCheckedAt = checkedAt;
+      updates.lastError = null;
+      updates.failureKind = null;
+      updates.nextRetryAt = null;
+    } else if (result.confirmed && item.status === "Scheduled") {
       updates.archived = true;
       updates.archivedAt = item.archivedAt || checkedAt;
     }
     dbInstance.updateQueueItem(item.id, updates);
+    if (result.state === "published" && typeof dbInstance.recordVideoPost === "function") {
+      dbInstance.recordVideoPost(item.videoId, item.accountId, item.platform,
+        result.url || item.platformUrl || null, id);
+    }
     return { available: true, ...updates.apiMetadata };
   } catch (_) {
     dbInstance.updateQueueItem(item.id, { apiMetadata: { ...item.apiMetadata, lastAttemptAt: new Date().toISOString() } });
@@ -152,7 +165,7 @@ function startMetadataPolling({ dbInstance = db, refresh = refreshQueueItemMetad
     running = true;
     try {
       const due = dbInstance.getQueue()
-        .filter(item => ["Scheduled", "Published"].includes(item.status))
+        .filter(item => ["Uploaded", "Scheduled", "Published", "Failed"].includes(item.status))
         .filter(item => item.platformPostId || (["instagram", "tiktok"].includes(item.platform) && Date.parse(item.slotTime) <= Date.now()))
         .filter(item => !item.apiMetadata?.lastAttemptAt || Date.now() - Date.parse(item.apiMetadata.lastAttemptAt) > 60 * 60 * 1000)
         .filter(item => Boolean(dbInstance.getOAuthRecord(item.accountId, item.platform)?.accessToken))

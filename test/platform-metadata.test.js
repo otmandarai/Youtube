@@ -38,6 +38,22 @@ test("a confirmed YouTube schedule archives the local row without changing its s
   assert.equal(updates.status, undefined);
 });
 
+test("an API-confirmed public video repairs an uncertain uploaded queue state", async () => {
+  const item = { id: "q-public", accountId: "acct", platform: "youtube", platformPostId: "M8mQv_9Nmzo",
+    status: "Uploaded", archived: false };
+  let updates;
+  const dbInstance = {
+    getQueueItemById: () => item,
+    getOAuthRecord: () => ({ accessToken: "placeholder" }),
+    updateQueueItem: (_id, value) => { updates = value; }
+  };
+  const fetchImpl = async () => ({ ok: true, json: async () => ({ items: [{ status: { privacyStatus: "public" } }] }) });
+  await refreshQueueItemMetadata(item.id, { dbInstance, oauth: { ensureValidToken: async () => "placeholder" }, fetchImpl });
+  assert.equal(updates.status, "Published");
+  assert.equal(updates.archived, true);
+  assert.equal(updates.slotTime, undefined);
+});
+
 test("TikTok video query reads views without any publishing API call", async () => {
   const calls = [];
   const fetchImpl = async (url, options) => {
