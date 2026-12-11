@@ -18,17 +18,21 @@ class ClipsmithController {
   }
 
   getPythonExecutable() {
-    // Check if ai-clipper-local/venv or local venv exists
-    const candidatePaths = [
+    const localCandidates = [
+      process.env.CLIPSMITH_PYTHON,
+      path.resolve(CLIPSMITH_DIR, ".venv", "Scripts", "python.exe"),
       path.resolve(__dirname, "..", "venv", "Scripts", "python.exe"),
       path.resolve(__dirname, "..", "..", "ai-clipper-local", "venv", "Scripts", "python.exe"),
-      "python"
     ];
-
-    for (const p of candidatePaths) {
-      if (p === "python" || fs.existsSync(p)) {
-        return p;
-      }
+    // A present virtual environment may be incomplete. Prefer an interpreter
+    // that actually has uvicorn, including one advertised by PATH.
+    const pathCandidates = (process.env.PATH || "").split(path.delimiter)
+      .filter(dir => dir && fs.existsSync(path.join(dir, "uvicorn.exe")))
+      .map(dir => path.resolve(dir, "..", "python.exe"));
+    for (const candidate of [...localCandidates, ...pathCandidates]) {
+      if (!candidate || !fs.existsSync(candidate)) continue;
+      const moduleDir = path.resolve(path.dirname(candidate), "Lib", "site-packages", "uvicorn");
+      if (fs.existsSync(moduleDir)) return candidate;
     }
     return "python";
   }
