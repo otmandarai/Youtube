@@ -365,7 +365,7 @@ def render_clip(
     music: Path | None = None,
     cover_title: str | None = None,
     cover_portraits: list[Path] | None = None,
-    cover_labels: list[str] | None = None,
+    cover_subtitle: str | None = None,
 ) -> dict:
     """Writes <name>.mp4 and <name>.jpg into out_dir. Returns what layout was used.
     `facecam` skips detection (used by tests and by a forced split).
@@ -513,7 +513,7 @@ def render_clip(
     try:
         from .cover import make_cover
         make_cover(out_dir / f"{name}.mp4", cover_file, cover_title or hook or name, hook,
-                   size=(W, H), portraits=cover_portraits, portrait_labels=cover_labels)
+                   size=(W, H), portraits=cover_portraits, subtitle=cover_subtitle)
     except Exception:
         # A cover failure must never discard a finished video. Keep a clean
         # full-resolution frame available for manual thumbnail selection.

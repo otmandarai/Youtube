@@ -271,7 +271,7 @@ def _run(job_id: str, req: JobRequest) -> None:
             )
         _update(job_id, selection=method, warning=warning)
 
-        manual_portraits, portrait_labels = _portrait_paths(req)
+        manual_portraits, _ = _portrait_paths(req)
         if manual_portraits:
             portraits = [manual_portraits for _ in clips]
         else:
@@ -299,7 +299,7 @@ def _run(job_id: str, req: JobRequest) -> None:
                 music=_music_path(req.music_id),
                 cover_title=clip.title,
                 cover_portraits=portraits[i],
-                cover_labels=portrait_labels,
+                cover_subtitle=clip.hook,
             )
             done.append(
                 asdict(clip)
