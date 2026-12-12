@@ -1,5 +1,6 @@
 const fs = require("fs");
 const path = require("path");
+const { missingHashtags } = require("./format-post-caption");
 const { db } = require("./database");
 const facebookBrowser = require("./facebook-uploader");
 
@@ -25,7 +26,7 @@ async function postSingleVideo({
     const finalTitle = title || path.basename(resolvedPath, path.extname(resolvedPath));
     return await facebookBrowser.uploadReel({
       videoPath: resolvedPath,
-      caption: [finalTitle, description, ...(hashtags || []).map(tag => `#${String(tag).replace(/^#/, "")}`)].filter(Boolean).join("\n"),
+      caption: [finalTitle, description, missingHashtags([finalTitle, description], hashtags).join(" ")].filter(Boolean).join("\n"),
       publishAt,
       resolvePublishAt,
       accountId

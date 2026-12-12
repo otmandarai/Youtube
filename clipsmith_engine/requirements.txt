@@ -7,6 +7,9 @@ google-genai
 requests
 opencv-python-headless<5
 numpy
+Pillow
+arabic-reshaper
+python-bidi
 python-dotenv
 faster-whisper
 google-api-python-client

@@ -91,6 +91,7 @@ async function ingestVideo({
   source = "manual",
   sourceJobId = null,
   sourceClipIndex = null,
+  coverPath = null,
   allowDuplicate = false,
   dbInstance = db
 }) {
@@ -125,7 +126,11 @@ async function ingestVideo({
 
   // Generate thumbnail
   const thumbPath = path.join(THUMB_DIR, `${videoId}.jpg`);
-  await generateThumbnail(destPath, thumbPath);
+  if (coverPath && fs.existsSync(coverPath) && /\.jpe?g$/i.test(coverPath)) {
+    fs.copyFileSync(coverPath, thumbPath);
+  } else {
+    await generateThumbnail(destPath, thumbPath);
+  }
 
   // Clean hashtags
   let cleanTags = [];

@@ -189,14 +189,39 @@ def _clean_hashtags(raw_tags: list[str], fallback_tags: list[str], min_tags: int
     return out[:max_tags]
 
 
+_INLINE_WORD = re.compile(r"(?<![\w#])#?[\w\u064b-\u065f\u0670]+", re.UNICODE)
+
+
+def _inline_hashtag_keywords(text: str, hashtags: list[str], limit: int = 6) -> str:
+    """Mark meaningful words inside a sentence, preserving its punctuation."""
+    clean = " ".join(re.sub(r"(?<=\w)#(?=\s|$)", "", text or "").split())
+    tag_words = {
+        _norm_ar(part.lower()).removeprefix("ال") if len(part) > 4 else _norm_ar(part.lower())
+        for tag in hashtags for part in tag.split("_") if part
+    }
+    ranked: list[tuple[int, int, re.Match]] = []
+    seen: set[str] = set()
+    for position, match in enumerate(_INLINE_WORD.finditer(clean)):
+        word = match.group().lstrip("#")
+        key = _norm_ar(word.lower()).strip("_")
+        short_key = key.removeprefix("ال") if len(key) > 4 else key
+        if not key or key in _AR_STOPWORDS or key in _STOPWORDS or len(key) < 3 or key.isdigit():
+            continue
+        if short_key in seen:
+            continue
+        seen.add(short_key)
+        if match.group().startswith("#"):
+            continue
+        if position < 2 and short_key not in tag_words:
+            continue  # keep the opening phrase readable
+        score = (100 if short_key in tag_words else 0) + min(len(key), 20)
+        ranked.append((score, match.start(), match))
+    selected = {m.start() for _, _, m in sorted(ranked, key=lambda item: (-item[0], item[1]))[:limit]}
+    return _INLINE_WORD.sub(lambda m: "#" + m.group() if m.start() in selected else m.group(), clean)
+
+
 def _format_title_with_hashtags(base_title: str, hashtags: list[str]) -> str:
-    # Remove any inline #tags from base_title so hashtags sit cleanly on the second line
-    clean_base = re.sub(r"(?:^|\s)#[^\s#]+", "", (base_title or "").strip()).strip()
-    clean_base = " ".join(clean_base.split())
-    if not hashtags:
-        return clean_base
-    tag_line = " ".join(f"#{t}" for t in hashtags if t)
-    return f"{clean_base}\n{tag_line}" if clean_base else tag_line
+    return _inline_hashtag_keywords(base_title, hashtags, limit=6)
 
 
 def _is_arabic_text(text: str) -> bool:
@@ -281,7 +306,7 @@ def select_with_ai(
                 hook=_short_hook(p.hook),
                 score=max(0, min(100, p.score)),
                 reason=p.reason.strip(),
-                description=p.description.strip(),
+                description=_inline_hashtag_keywords(p.description.strip(), tags),
                 hashtags=tags,
             )
         )
@@ -500,7 +525,7 @@ def select_heuristic(
                 hook=_short_hook(first, max_words=5),
                 score=int(55 + 35 * max(0.0, min(score / top, 1.0))),
                 reason=reason_text,
-                description=desc_text,
+                description=_inline_hashtag_keywords(desc_text, tags),
                 hashtags=tags,
             )
         )

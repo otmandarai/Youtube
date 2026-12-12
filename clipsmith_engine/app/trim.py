@@ -51,12 +51,12 @@ def parse_silences(stderr: str, clip_len: float) -> list[tuple[float, float]]:
     return out
 
 
-def detect_silences(video: Path, start: float, end: float) -> list[tuple[float, float]]:
+def detect_silences(video: Path, start: float, end: float, min_pause: float = MIN_PAUSE) -> list[tuple[float, float]]:
     """Silences in [start, end) of the video, in seconds from the clip's start."""
     clip_len = end - start
     proc = subprocess.run(
         ["ffmpeg", "-hide_banner", "-nostats", "-ss", f"{start:.3f}", "-t", f"{clip_len:.3f}", "-i", str(video),
-         "-vn", "-af", f"silencedetect=n={NOISE_DB}dB:d={MIN_PAUSE}", "-f", "null", "-"],
+         "-vn", "-af", f"silencedetect=n={NOISE_DB}dB:d={min_pause}", "-f", "null", "-"],
         capture_output=True, text=True,
     )
     return parse_silences(proc.stderr, clip_len)
@@ -142,12 +142,14 @@ def select_expr(keep: list[tuple[float, float]]) -> str:
     return "+".join(f"between(t,{s:.3f},{e:.3f})" for s, e in keep)
 
 
-def plan(video: Path, words: list[Word], start: float, end: float) -> list[tuple[float, float]] | None:
+def plan(video: Path, words: list[Word], start: float, end: float, calm: bool = False) -> list[tuple[float, float]] | None:
     """Keep segments for a clip, or None when there's nothing worth cutting."""
     clip_len = end - start
     clip_words = [w for w in words if w.end > start and w.start < end]
-    cuts = detect_silences(video, start, end) + filler_spans(clip_words, start)
-    keep = keep_segments(clip_len, cuts, min_cut=0.0)
+    cuts = detect_silences(video, start, end, min_pause=1.0 if calm else MIN_PAUSE)
+    if not calm:
+        cuts += filler_spans(clip_words, start)
+    keep = keep_segments(clip_len, cuts, pad=0.25 if calm else PAD, min_cut=0.0)
     # A scrap under MIN_KEEP between two cuts, with nobody speaking in it, would
     # only flash on screen between two jump cuts: drop it.
     spans = [(w.start - start, w.end - start) for w in clip_words]

@@ -6,6 +6,7 @@ import json
 import os
 import re
 import shutil
+import subprocess
 import tempfile
 import threading
 import time
@@ -21,9 +22,10 @@ from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, ValidationError
+from PIL import Image, ImageOps
 from starlette.background import BackgroundTask
 
-from . import config, render, selector, source, trim, youtube
+from . import config, portrait_bank, render, selector, source, trim, youtube
 
 app = FastAPI(title="Clipsmith")
 
@@ -80,10 +82,47 @@ class JobRequest(BaseModel):
     end_time: float | None = Field(default=None, ge=0, allow_inf_nan=False)
     aspect: str = "9:16"
     trim_pauses: bool = True
-    output_lang: str = "en"
+    output_lang: str = config.DEFAULT_OUTPUT_LANG
+    calm_edit: bool = True
+    enhance_audio: bool = True
+    enhance_visuals: bool = True
+    music_id: str | None = None
+    portrait_1_id: str | None = None
+    portrait_2_id: str | None = None
+    portrait_1_label: str = ""
+    portrait_2_label: str = ""
 
 
 _JOB_ID = re.compile(r"[0-9a-f]{10}")  # uuid4().hex[:10], see _new_job
+_MUSIC_ID = re.compile(r"[0-9a-f]{16}\.(?:mp3|wav|m4a|aac)")
+_PORTRAIT_ID = re.compile(r"[0-9a-f]{16}\.jpg")
+
+
+def _music_path(music_id: str | None) -> Path | None:
+    if not music_id:
+        return None
+    if not _MUSIC_ID.fullmatch(music_id):
+        raise ValueError("Invalid music file ID.")
+    track = config.MUSIC_DIR / music_id
+    if not track.is_file():
+        raise ValueError("The selected music file is missing.")
+    return track
+
+
+def _portrait_paths(req: JobRequest) -> tuple[list[Path], list[str]]:
+    paths, labels = [], []
+    for portrait_id, label in ((req.portrait_1_id, req.portrait_1_label),
+                               (req.portrait_2_id, req.portrait_2_label)):
+        if not portrait_id:
+            continue
+        if not _PORTRAIT_ID.fullmatch(portrait_id):
+            raise ValueError("Invalid portrait file ID.")
+        path = config.PORTRAITS_DIR / portrait_id
+        if not path.is_file():
+            raise ValueError("The selected portrait is missing.")
+        paths.append(path)
+        labels.append(" ".join((label or "").split())[:32])
+    return paths, labels
 
 
 def _job_dir(job_id: str) -> Path:
@@ -207,7 +246,7 @@ def _run(job_id: str, req: JobRequest) -> None:
     try:
         _update(job_id, status="running")
         upload = _jobs[job_id].get("upload")
-        out_lang = getattr(req, "output_lang", config.DEFAULT_OUTPUT_LANG) or "en"
+        out_lang = getattr(req, "output_lang", config.DEFAULT_OUTPUT_LANG) or config.DEFAULT_OUTPUT_LANG
         if upload:
             path = next(workdir.glob("source.*"))
             src = source.from_local_file(path, workdir, progress, title=Path(upload).stem, output_lang=out_lang)
@@ -232,6 +271,18 @@ def _run(job_id: str, req: JobRequest) -> None:
             )
         _update(job_id, selection=method, warning=warning)
 
+        manual_portraits, portrait_labels = _portrait_paths(req)
+        if manual_portraits:
+            portraits = [manual_portraits for _ in clips]
+        else:
+            progress(44, "Finding clear portraits for the Reel covers")
+            try:
+                portraits = portrait_bank.analyse_portraits(
+                    src.video_path, [(clip.start, clip.end) for clip in clips], workdir / "portraits"
+                )
+            except Exception:
+                portraits = [[] for _ in clips]  # a missed face must not prevent video rendering
+
         done: list[dict] = []
         for i, clip in enumerate(clips):
             progress(45 + 54 * i / len(clips), f"Rendering clip {i + 1} of {len(clips)}")
@@ -239,11 +290,16 @@ def _run(job_id: str, req: JobRequest) -> None:
                 clip.start, clip.end, src.words, src.duration, req.start_time, req.end_time
             )
             name = f"clip_{i + 1:02d}"
-            keep = trim.plan(src.video_path, src.words, start, end) if req.trim_pauses else None
+            keep = trim.plan(src.video_path, src.words, start, end, calm=req.calm_edit) if req.trim_pauses else None
             info = render.render_clip(
                 src.video_path, src.words, start, end, workdir, name,
                 style=req.style, layout=req.layout, hook=clip.hook if req.hook else None, aspect=req.aspect,
                 keep=keep,
+                enhance_visuals=req.enhance_visuals, enhance_audio=req.enhance_audio,
+                music=_music_path(req.music_id),
+                cover_title=clip.title,
+                cover_portraits=portraits[i],
+                cover_labels=portrait_labels,
             )
             done.append(
                 asdict(clip)
@@ -253,6 +309,7 @@ def _run(job_id: str, req: JobRequest) -> None:
                     "length": round(info.get("length", end - start), 1),
                     "video": f"/media/{job_id}/{name}.mp4",
                     "thumb": f"/media/{job_id}/{name}.jpg",
+                    "cover": f"/media/{job_id}/{info['cover']}" if info.get("cover") else None,
                     "layout": info["layout"],
                     "aspect": req.aspect,
                 }
@@ -287,6 +344,13 @@ def status() -> dict:
 
 
 def _check_options(req: JobRequest) -> None:
+    if req.portrait_1_id and req.portrait_1_id == req.portrait_2_id:
+        raise HTTPException(400, "Choose two different character portraits.")
+    try:
+        _music_path(req.music_id)
+        _portrait_paths(req)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
     if req.min_len >= req.max_len:
         raise HTTPException(400, "Minimum length must be shorter than maximum length.")
     if req.style not in render.STYLES:
@@ -322,7 +386,65 @@ def create_job(req: JobRequest) -> dict:
 
 
 _VIDEO_EXTS = {".mp4", ".mov", ".mkv", ".webm"}
+_MUSIC_EXTS = {".mp3", ".wav", ".m4a", ".aac"}
+_PORTRAIT_EXTS = {".jpg", ".jpeg", ".png", ".webp"}
 _MAX_UPLOAD_BYTES = 8 * 1024**3
+
+
+@app.post("/api/music")
+async def upload_music(file: UploadFile = File(...)) -> dict:
+    ext = Path(file.filename or "").suffix.lower()
+    if ext not in _MUSIC_EXTS:
+        raise HTTPException(400, "Choose an MP3, WAV, M4A or AAC music file.")
+    music_id = uuid.uuid4().hex[:16] + ext
+    target = config.MUSIC_DIR / music_id
+    size = 0
+    try:
+        with target.open("wb") as out:
+            while chunk := await file.read(1024 * 1024):
+                size += len(chunk)
+                if size > 25 * 1024 * 1024:
+                    raise HTTPException(413, "Music file is larger than 25 MB.")
+                out.write(chunk)
+        probe = subprocess.run(
+            ["ffprobe", "-v", "error", "-select_streams", "a:0", "-show_entries", "stream=codec_name",
+             "-of", "default=noprint_wrappers=1:nokey=1", str(target)],
+            capture_output=True, text=True, timeout=15,
+        )
+        if probe.returncode != 0 or not probe.stdout.strip():
+            raise HTTPException(400, "The selected file has no readable audio track.")
+    except BaseException:
+        target.unlink(missing_ok=True)
+        raise
+    return {"id": music_id}
+
+
+@app.post("/api/portraits")
+async def upload_portrait(file: UploadFile = File(...), label: str = Form("")) -> dict:
+    if Path(file.filename or "").suffix.lower() not in _PORTRAIT_EXTS:
+        raise HTTPException(400, "Choose a JPG, PNG or WebP portrait.")
+    data = await file.read(8 * 1024 * 1024 + 1)
+    if len(data) > 8 * 1024 * 1024:
+        raise HTTPException(413, "Portrait is larger than 8 MB.")
+    portrait_id = uuid.uuid4().hex[:16] + ".jpg"
+    target = config.PORTRAITS_DIR / portrait_id
+    try:
+        from io import BytesIO
+        with Image.open(BytesIO(data)) as original:
+            original.verify()
+        with Image.open(BytesIO(data)) as original:
+            image = ImageOps.exif_transpose(original).convert("RGB")
+            image.thumbnail((2000, 2000), Image.Resampling.LANCZOS)
+            if image.width < 100 or image.height < 100:
+                raise ValueError("Portrait resolution is too small.")
+            image.save(target, "JPEG", quality=92, optimize=True)
+        (config.PORTRAITS_DIR / f"{portrait_id}.json").write_text(
+            json.dumps({"label": " ".join(label.split())[:32]}, ensure_ascii=False), encoding="utf-8"
+        )
+    except Exception as exc:
+        target.unlink(missing_ok=True)
+        raise HTTPException(400, f"Could not read the portrait: {exc}") from exc
+    return {"id": portrait_id}
 
 
 @app.post("/api/jobs/upload")
@@ -339,7 +461,15 @@ async def upload_job(
     end_time: float | None = Form(None),
     aspect: str = Form("9:16"),
     trim_pauses: bool = Form(True),
-    output_lang: str = Form("en"),
+    output_lang: str = Form(config.DEFAULT_OUTPUT_LANG),
+    calm_edit: bool = Form(True),
+    enhance_audio: bool = Form(True),
+    enhance_visuals: bool = Form(True),
+    music_id: str | None = Form(None),
+    portrait_1_id: str | None = Form(None),
+    portrait_2_id: str | None = Form(None),
+    portrait_1_label: str = Form(""),
+    portrait_2_label: str = Form(""),
 ) -> dict:
     name = Path(file.filename or "").name
     ext = Path(name).suffix.lower()
@@ -349,7 +479,11 @@ async def upload_job(
         req = JobRequest(url="", clip_count=clip_count, min_len=min_len, max_len=max_len,
                          style=style, layout=layout, hook=hook,
                          prompt=prompt, start_time=start_time, end_time=end_time, aspect=aspect,
-                         trim_pauses=trim_pauses, output_lang=output_lang)
+                         trim_pauses=trim_pauses, output_lang=output_lang,
+                         calm_edit=calm_edit, enhance_audio=enhance_audio,
+                         enhance_visuals=enhance_visuals, music_id=music_id,
+                         portrait_1_id=portrait_1_id, portrait_2_id=portrait_2_id,
+                         portrait_1_label=portrait_1_label, portrait_2_label=portrait_2_label)
     except ValidationError as exc:
         raise HTTPException(422, str(exc)) from None
     _check_options(req)
@@ -379,7 +513,7 @@ def download_zip(job_id: str) -> FileResponse:
     if not job:
         raise HTTPException(404, "Job not found.")
     d = _job_dir(job_id)
-    files = [d / Path(c["video"]).name for c in clips]
+    files = [d / Path(c[key]).name for c in clips for key in ("video", "cover") if c.get(key)]
     files = [f for f in files if f.is_file()]
     if not files:
         raise HTTPException(409, "This video has no finished clips yet.")

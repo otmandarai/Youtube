@@ -179,6 +179,7 @@ class ClipsmithBridge {
               source: "clipsmith",
               sourceJobId: jobId,
               sourceClipIndex: clipIndex,
+              coverPath: clip.cover ? path.join(jobDir, path.basename(clip.cover)) : null,
               dbInstance: this.db
             });
 

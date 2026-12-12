@@ -174,6 +174,7 @@ class ClipsmithController {
     }
 
     const sourcePath = path.join(jobsDir, targetFile);
+    const coverPath = clipMeta.cover ? path.join(jobsDir, path.basename(clipMeta.cover)) : null;
 
     // Ingest into AutoSocial Central Video Library
     const ingestRes = await ingestVideo({
@@ -185,7 +186,8 @@ class ClipsmithController {
       viralScore: finalScore,
       source: "clipsmith",
       sourceJobId: jobId,
-      sourceClipIndex: clipIndex
+      sourceClipIndex: clipIndex,
+      coverPath
     });
 
     const video = ingestRes.video || ingestRes.existingVideo;

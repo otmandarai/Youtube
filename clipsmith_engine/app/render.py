@@ -39,6 +39,9 @@ STYLES = {
               "active": "&HFFE600&", "css": "#00E6FF", "upper": True, "cw": 0.25, "outline": 6},
     "clean": {"label": "Clean White", "font": "Arial", "file": None, "size": 84,
               "active": "&HFFD27A&", "css": "#7AD2FF", "upper": False, "cw": 0.36, "outline": 7},
+    "calm": {"label": "Calm Gold", "font": "Arial", "file": None, "size": 80,
+             "active": "&H008AE8FF&", "css": "#FFE88A", "upper": False, "cw": 0.36, "outline": 5,
+             "v": 0.28},
     # Modelled on OpusClip's own Shorts (studied frame by frame): words appear one
     # by one as they are spoken instead of the whole group at once, sentence case,
     # light outline, sitting at chest height rather than near the bottom.
@@ -319,7 +322,7 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
                     parts.append(f"{{\\c{st['active']}\\fscx108\\fscy108}}{tok}{{\\c&HFFFFFF&\\fscx100\\fscy100}}")
                 else:
                     parts.append(tok)
-            pop = "{\\fscx86\\fscy86\\t(0,90,\\fscx100\\fscy100)}" if i == 0 else ""
+            pop = "{\\fscx86\\fscy86\\t(0,90,\\fscx100\\fscy100)}" if i == 0 and style_key != "calm" else ""
             lines.append(f"Dialogue: 0,{_ass_time(s)},{_ass_time(e)},Cap,,0,0,0,,{pop}{' '.join(parts)}")
     return head + "\n".join(lines) + "\n"
 
@@ -357,6 +360,12 @@ def render_clip(
     aspect: str = DEFAULT_ASPECT,
     facecam: Box | None = None,
     keep: list[tuple[float, float]] | None = None,
+    enhance_visuals: bool = True,
+    enhance_audio: bool = True,
+    music: Path | None = None,
+    cover_title: str | None = None,
+    cover_portraits: list[Path] | None = None,
+    cover_labels: list[str] | None = None,
 ) -> dict:
     """Writes <name>.mp4 and <name>.jpg into out_dir. Returns what layout was used.
     `facecam` skips detection (used by tests and by a forced split).
@@ -439,7 +448,14 @@ def render_clip(
             f"[bg][fg]overlay=(W-w)/2:(H-h)/2,{ass_f}[v]"
         )
 
-    audio_maps = ["0:a?"]
+    if enhance_visuals:
+        # Deliberately subtle: restore a little contrast and colour after the
+        # crop, then sharpen the picture before adding crisp caption text.
+        grade = "eq=contrast=1.035:saturation=1.06:gamma=1.01,unsharp=5:5:0.35:5:5:0.0"
+        graph = graph.replace(f",{ass_f}[v]", f",{grade},{ass_f}[v]")
+
+    tracks = _audio_tracks(video)
+    audio_maps = ["0:a?"] if not tracks else []
     if keep:
         # Cut after reframing (the crop's camera path uses the original clip time)
         # and before the captions (which are already re-timed). fps=30 first gives
@@ -449,16 +465,37 @@ def render_clip(
                               f",fps=30,select='{expr}',setpts=N/30/TB,{ass_f}[v]")
         # Trim every audio track: "[0:a]" alone would pick only the first one,
         # while the untrimmed path keeps them all.
-        tracks = _audio_tracks(video)
-        for i in range(tracks):
-            graph += f";[0:a:{i}]aselect='{expr}',asetpts=N/SR/TB[a{i}]"
-        audio_maps = [f"[a{i}]" for i in range(tracks)]
+    for i in range(tracks):
+        filters = [f"aselect='{expr}'", "asetpts=N/SR/TB"] if keep else []
+        if enhance_audio:
+            filters += ["highpass=f=75", "afftdn=nf=-45", "loudnorm=I=-16:TP=-1.5:LRA=11"]
+        if filters:
+            graph += f";[0:a:{i}]{','.join(filters)}[a{i}]"
+            audio_maps.append(f"[a{i}]")
+        else:
+            audio_maps.append(f"0:a:{i}")
+
+    if music:
+        fade_out = max(0, out_len - 1.2)
+        music_filters = (f"atrim=duration={out_len:.3f},asetpts=PTS-STARTPTS,volume=0.12,"
+                         f"afade=t=in:st=0:d=0.6,afade=t=out:st={fade_out:.3f}:d=1.2")
+        graph += f";[1:a:0]{music_filters}[bgmusic]"
+        if tracks:
+            first = audio_maps[0]
+            source = first if first.startswith("[") else f"[{first}]"
+            graph += f";{source}asplit=2[voiceout][voiceside]"
+            graph += ";[bgmusic][voiceside]sidechaincompress=threshold=0.02:ratio=5:attack=30:release=700[ducked]"
+            graph += ";[voiceout][ducked]amix=inputs=2:duration=first:dropout_transition=0[mixed]"
+            audio_maps[0] = "[mixed]"
+        else:
+            audio_maps = ["[bgmusic]"]
 
     cmd = [
         "ffmpeg", "-y", "-loglevel", "error",
         "-ss", f"{start:.3f}", "-t", f"{clip_len:.3f}", "-i", str(video),
+        *(["-stream_loop", "-1", "-i", str(music)] if music else []),
         "-filter_complex", graph, "-map", "[v]", *[x for m in audio_maps for x in ("-map", m)],
-        "-r", "30", "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-pix_fmt", "yuv420p",
+        "-r", "30", "-c:v", "libx264", "-preset", "veryfast", "-crf", "19", "-pix_fmt", "yuv420p",
         "-c:a", "aac", "-b:a", "160k", "-movflags", "+faststart", f"{name}.mp4",
     ]
     # cwd=out_dir so the ass filter gets a bare filename: Windows paths with
@@ -472,6 +509,20 @@ def render_clip(
          "-frames:v", "1", "-vf", "scale=360:-2", f"{name}.jpg"],
         cwd=out_dir, capture_output=True,
     )
+    cover_file = out_dir / f"{name}.cover.jpg"
+    try:
+        from .cover import make_cover
+        make_cover(out_dir / f"{name}.mp4", cover_file, cover_title or hook or name, hook,
+                   size=(W, H), portraits=cover_portraits, portrait_labels=cover_labels)
+    except Exception:
+        # A cover failure must never discard a finished video. Keep a clean
+        # full-resolution frame available for manual thumbnail selection.
+        subprocess.run(
+            ["ffmpeg", "-y", "-loglevel", "error", "-ss", f"{min(1.0, out_len / 2):.2f}",
+             "-i", f"{name}.mp4", "-frames:v", "1", "-q:v", "2", cover_file.name],
+            cwd=out_dir, capture_output=True,
+        )
     (out_dir / ass_name).unlink(missing_ok=True)
     shutil.rmtree(fonts, ignore_errors=True)
-    return {"layout": used, "length": round(out_len, 2)}
+    return {"layout": used, "length": round(out_len, 2),
+            "cover": cover_file.name if cover_file.is_file() else None}

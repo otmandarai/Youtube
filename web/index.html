@@ -401,8 +401,8 @@
                   <div class="cs-setting">
                     <label for="csOutputLang">Title, Description &amp; On-Screen Text Language</label>
                     <select id="csOutputLang" class="control-input">
-                      <option value="en" selected>English (Title, Description &amp; Captions)</option>
-                      <option value="orig">Original Video Language</option>
+                      <option value="en">English (Title, Description &amp; Captions)</option>
+                      <option value="orig" selected>Original Video Language</option>
                     </select>
                   </div>
                 </div>
@@ -416,6 +416,43 @@
                     <span><b>Remove pauses and "uh"/"um"</b><small>Tighter pacing, same words</small></span>
                     <input type="checkbox" role="switch" id="csTrimPauses" checked />
                   </label>
+                  <label class="cs-switch">
+                    <span><b>Calm edit</b><small>Keep natural pauses and avoid abrupt filler cuts</small></span>
+                    <input type="checkbox" role="switch" id="csCalmEdit" checked />
+                  </label>
+                  <label class="cs-switch">
+                    <span><b>Enhance picture</b><small>Subtle colour and sharpness, high quality export</small></span>
+                    <input type="checkbox" role="switch" id="csEnhanceVisuals" checked />
+                  </label>
+                  <label class="cs-switch">
+                    <span><b>Enhance speech</b><small>Reduce rumble and even out volume</small></span>
+                    <input type="checkbox" role="switch" id="csEnhanceAudio" checked />
+                  </label>
+                </div>
+                <div class="cs-setting mt-3">
+                  <label for="csMusicFile">Quiet background music (optional)</label>
+                  <input type="file" id="csMusicFile" class="control-input" accept=".mp3,.wav,.m4a,.aac,audio/*" />
+                  <small>Choose a track you have permission to use on every platform you select.</small>
+                </div>
+                <div class="cs-setting mt-3">
+                  <label>Reel cover characters (optional)</label>
+                  <small>Add one or two portraits to reuse on every cover from this video. Leave them empty to detect speakers automatically.</small>
+                  <div class="cs-focus-grid mt-3">
+                    <div class="form-group">
+                      <label for="csPortrait1">First character photo</label>
+                      <select id="csPortrait1Saved" class="control-input"><option value="">Detect automatically / add a photo</option></select>
+                      <input type="file" id="csPortrait1" class="control-input" accept=".jpg,.jpeg,.png,.webp,image/*" />
+                      <input type="text" id="csPortrait1Label" class="control-input mt-2" maxlength="32" placeholder="Name or role (optional)" />
+                      <img id="csPortrait1Preview" class="hidden" alt="First character preview" style="max-width:90px;max-height:110px;object-fit:cover;margin-top:8px;border-radius:6px" />
+                    </div>
+                    <div class="form-group">
+                      <label for="csPortrait2">Second character photo</label>
+                      <select id="csPortrait2Saved" class="control-input"><option value="">Detect automatically / add a photo</option></select>
+                      <input type="file" id="csPortrait2" class="control-input" accept=".jpg,.jpeg,.png,.webp,image/*" />
+                      <input type="text" id="csPortrait2Label" class="control-input mt-2" maxlength="32" placeholder="Name or role (optional)" />
+                      <img id="csPortrait2Preview" class="hidden" alt="Second character preview" style="max-width:90px;max-height:110px;object-fit:cover;margin-top:8px;border-radius:6px" />
+                    </div>
+                  </div>
                 </div>
               </div>
 

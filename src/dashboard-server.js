@@ -188,6 +188,8 @@ async function createServer() {
   app.use("/media/thumbnails", express.static(THUMB_DIR));
   app.use("/clipsmith-fonts", express.static(path.resolve(config.projectRoot, "clipsmith_engine", "fonts")));
   app.use("/clipsmith-media", express.static(path.resolve(config.projectRoot, "clipsmith_engine", "data", "jobs")));
+  const clipsmithPortraitDir = path.resolve(config.projectRoot, "clipsmith_engine", "data", "portraits");
+  app.use("/clipsmith-portraits", express.static(clipsmithPortraitDir));
 
   // Destructive library reset is disabled to protect existing posts and schedule data.
   app.post("/api/content/clear-all", (req, res) => {
@@ -799,6 +801,53 @@ async function createServer() {
       req.pipe(proxyReq);
     } catch (err) {
       res.status(502).json({ ok: false, error: err.message });
+    }
+  });
+
+  app.post(["/api/clipsmith/music", "/api/clipsmith/portrait"], async (req, res) => {
+    try {
+      let health = await clipsmithController.checkHealth();
+      if (!health.running) {
+        clipsmithController.start();
+        for (let i = 0; i < 60 && !health.running; i++) {
+          await new Promise(resolve => setTimeout(resolve, 500));
+          health = await clipsmithController.checkHealth();
+        }
+      }
+      if (!health.running) return res.status(503).json({ error: "Clipsmith engine did not start." });
+      const target = new URL(`${clipsmithController.url}${req.path.endsWith("portrait") ? "/api/portraits" : "/api/music"}`);
+      const proxyReq = http.request({
+        hostname: target.hostname, port: target.port, path: target.pathname, method: "POST",
+        headers: {
+          "content-type": req.headers["content-type"] || "application/octet-stream",
+          ...(req.headers["content-length"] ? { "content-length": req.headers["content-length"] } : {})
+        }
+      }, proxyRes => {
+        let body = "";
+        proxyRes.on("data", chunk => { body += chunk; });
+        proxyRes.on("end", () => res.status(proxyRes.statusCode || 500).type("application/json").send(body));
+      });
+      proxyReq.on("error", error => {
+        if (!res.headersSent) res.status(502).json({ error: `Clipsmith music upload failed: ${error.message}` });
+      });
+      req.pipe(proxyReq);
+    } catch (error) {
+      if (!res.headersSent) res.status(502).json({ error: error.message });
+    }
+  });
+
+  app.get("/api/clipsmith/portraits", (_req, res) => {
+    try {
+      const portraits = fs.existsSync(clipsmithPortraitDir)
+        ? fs.readdirSync(clipsmithPortraitDir).filter(name => /^[0-9a-f]{16}\.jpg$/.test(name)).map(id => {
+            let label = "";
+            try { label = JSON.parse(fs.readFileSync(path.join(clipsmithPortraitDir, `${id}.json`), "utf8")).label || ""; } catch (_) {}
+            return { id, label, modifiedAt: fs.statSync(path.join(clipsmithPortraitDir, id)).mtimeMs };
+          }).sort((a, b) => b.modifiedAt - a.modifiedAt)
+        : [];
+      res.json({ ok: true, portraits });
+    } catch (error) {
+      res.status(500).json({ ok: false, error: error.message });
     }
   });
 

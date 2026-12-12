@@ -1,5 +1,6 @@
 const fs = require("fs");
 const path = require("path");
+const { missingHashtags } = require("./format-post-caption");
 const { db } = require("./database");
 const { oauthManager } = require("./oauth");
 const youtubeBrowser = require("./youtube-uploader");
@@ -54,7 +55,7 @@ async function postSingleVideo({
     const suppliedTitle = String(title || caption || path.basename(resolvedPath, path.extname(resolvedPath))).trim();
     const titleLines = suppliedTitle.split(/\r?\n/);
     const finalTitle = titleLines.shift().trim().slice(0, 100);
-    const suppliedTags = (hashtags || []).map(tag => `#${String(tag).replace(/^#/, "")}`);
+    const suppliedTags = missingHashtags([finalTitle, description, ...titleLines], hashtags);
     const trailingDescription = titleLines.filter(line => line.trim() && !line.trim().split(/\s+/).every(part => part.startsWith("#")));
     const tagLine = suppliedTags.length
       ? suppliedTags.join(" ")

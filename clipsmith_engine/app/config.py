@@ -12,9 +12,11 @@ load_dotenv(ROOT / ".env", override=True)
 DATA_DIR = Path(os.environ.get("CLIPSMITH_DATA_DIR") or ROOT / "data")
 JOBS_DIR = DATA_DIR / "jobs"
 MODELS_DIR = DATA_DIR / "models"
+MUSIC_DIR = DATA_DIR / "music"
+PORTRAITS_DIR = DATA_DIR / "portraits"
 STATIC_DIR = ROOT / "static"
 
-for _d in (JOBS_DIR, MODELS_DIR):
+for _d in (JOBS_DIR, MODELS_DIR, MUSIC_DIR, PORTRAITS_DIR):
     _d.mkdir(parents=True, exist_ok=True)
 
 # Keep model downloads inside the project instead of the user profile.
@@ -26,7 +28,7 @@ WHISPER_MODEL = os.environ.get("WHISPER_MODEL", "small")
 
 OUT_W, OUT_H = 1080, 1920
 MAX_VIDEO_HOURS = 4
-DEFAULT_OUTPUT_LANG = os.environ.get("CLIPSMITH_OUTPUT_LANG", "en").strip().lower() or "en"
+DEFAULT_OUTPUT_LANG = os.environ.get("CLIPSMITH_OUTPUT_LANG", "orig").strip().lower() or "orig"
 
 
 OLLAMA_URL = os.environ.get("OLLAMA_URL", "http://127.0.0.1:11434").rstrip("/")

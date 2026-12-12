@@ -219,6 +219,7 @@ const CS_DEFAULT_STYLES = {
   anton: "Impact",
   bebas: "Tall",
   clean: "Clean White",
+  calm: "Calm Gold",
   reveal: "Build-up"
 };
 const CS_DEFAULT_LOOKS = {
@@ -228,6 +229,7 @@ const CS_DEFAULT_LOOKS = {
   anton: { font: "Anton", active: "#FF3B3B", upper: true, width: 0.23 },
   bebas: { font: "Bebas Neue", active: "#00E6FF", upper: true, width: 0.25 },
   clean: { font: "Arial", active: "#7AD2FF", upper: false, width: 0.36 },
+  calm: { font: "Arial", active: "#FFE88A", upper: false, width: 0.36 },
   reveal: { font: "Poppins ExtraBold", active: "#FFE100", upper: false, width: 0.28, reveal: true }
 };
 const CS_FONTS = {
@@ -237,6 +239,7 @@ const CS_FONTS = {
   "Poppins ExtraBold": "Poppins-ExtraBold.ttf"
 };
 let csStylesRendered = false;
+let csPortraitsLoaded = false;
 
 function renderClipsmithStyles(labels = CS_DEFAULT_STYLES, looks = CS_DEFAULT_LOOKS) {
   const grid = document.getElementById("csStyleGrid");
@@ -254,7 +257,7 @@ function renderClipsmithStyles(labels = CS_DEFAULT_STYLES, looks = CS_DEFAULT_LO
   let saved = null;
   try { saved = localStorage.getItem("csCaptionStyle"); } catch (_) {}
   const keys = Object.keys(labels);
-  const pick = keys.includes(saved) ? saved : keys[0];
+  const pick = keys.includes(saved) ? saved : (keys.includes("calm") ? "calm" : keys[0]);
 
   grid.innerHTML = keys.map(k => {
     const look = looks[k] || {};
@@ -295,11 +298,39 @@ function parseClipClock(raw) {
   return NaN;
 }
 
+async function loadClipsmithPortraits() {
+  if (csPortraitsLoaded) return;
+  try {
+    const response = await fetch("/api/clipsmith/portraits");
+    const data = await response.json();
+    if (!data.ok) return;
+    for (const n of [1, 2]) {
+      const select = document.getElementById(`csPortrait${n}Saved`);
+      const preview = document.getElementById(`csPortrait${n}Preview`);
+      if (!select || !preview) continue;
+      const previous = select.value;
+      select.innerHTML = `<option value="">Detect automatically / add a photo</option>` +
+        (data.portraits || []).map(p => `<option value="${escapeHtml(p.id)}" data-label="${escapeHtml(p.label || "")}">${escapeHtml(p.label || p.id)}</option>`).join("");
+      if ([...select.options].some(option => option.value === previous)) select.value = previous;
+      select.onchange = () => {
+        const id = select.value;
+        preview.classList.toggle("hidden", !id);
+        if (id) preview.src = `/clipsmith-portraits/${encodeURIComponent(id)}`;
+        const labelInput = document.getElementById(`csPortrait${n}Label`);
+        if (id && labelInput && !labelInput.value.trim()) labelInput.value = select.selectedOptions[0]?.dataset.label || "";
+      };
+      select.onchange();
+    }
+    csPortraitsLoaded = true;
+  } catch (_) {}
+}
+
 async function checkClipsmithHealth() {
   const badge = document.getElementById("clipsmithEngineStatus");
   const text = document.getElementById("clipsmithEngineText");
   const btn = document.getElementById("startClipsmithBtn");
   if (!csStylesRendered) renderClipsmithStyles();
+  loadClipsmithPortraits();
 
   try {
     const res = await fetch("/api/clipsmith/status");
@@ -414,9 +445,15 @@ async function submitClipsmithJob(e) {
   const aspect = csRadioVal("csAspect", "9:16");
   const style = csRadioVal("csStyle", "yellow");
   const layout = document.getElementById("csLayout").value || "fill";
-  const outputLang = document.getElementById("csOutputLang")?.value || "en";
+  const outputLang = document.getElementById("csOutputLang")?.value || "orig";
   const hook = document.getElementById("csHookText").checked;
   const trimPauses = document.getElementById("csTrimPauses").checked;
+  const calmEdit = document.getElementById("csCalmEdit").checked;
+  const enhanceVisuals = document.getElementById("csEnhanceVisuals").checked;
+  const enhanceAudio = document.getElementById("csEnhanceAudio").checked;
+  const musicFile = document.getElementById("csMusicFile")?.files?.[0] || null;
+  const portraitFiles = [1, 2].map(n => document.getElementById(`csPortrait${n}`)?.files?.[0] || null);
+  const portraitLabels = [1, 2].map(n => (document.getElementById(`csPortrait${n}Label`)?.value || "").trim());
   const prompt = (document.getElementById("csPrompt")?.value || "").trim();
 
   const startSec = parseClipClock(document.getElementById("csFrom")?.value);
@@ -439,6 +476,26 @@ async function submitClipsmithJob(e) {
   updateCsStages(5, file ? "Uploading video file..." : "Downloading & transcribing...");
 
   try {
+    const portraitIds = [1, 2].map(n => document.getElementById(`csPortrait${n}Saved`)?.value || null);
+    for (let index = 0; index < portraitFiles.length; index++) {
+      if (!portraitFiles[index]) continue;
+      const portraitForm = new FormData();
+      portraitForm.append("file", portraitFiles[index]);
+      portraitForm.append("label", portraitLabels[index]);
+      const portraitResponse = await fetch("/api/clipsmith/portrait", { method: "POST", body: portraitForm });
+      const portraitData = await portraitResponse.json();
+      if (!portraitResponse.ok || !portraitData.id) throw new Error(portraitData.detail || portraitData.error || "Portrait upload failed.");
+      portraitIds[index] = portraitData.id;
+    }
+    let musicId = null;
+    if (musicFile) {
+      const musicForm = new FormData();
+      musicForm.append("file", musicFile);
+      const musicResponse = await fetch("/api/clipsmith/music", { method: "POST", body: musicForm });
+      const musicData = await musicResponse.json();
+      if (!musicResponse.ok || !musicData.id) throw new Error(musicData.detail || musicData.error || "Music upload failed.");
+      musicId = musicData.id;
+    }
     let res;
     if (file) {
       const fd = new FormData();
@@ -455,6 +512,12 @@ async function submitClipsmithJob(e) {
       fd.append("aspect", aspect);
       fd.append("trim_pauses", String(trimPauses));
       fd.append("output_lang", outputLang);
+      fd.append("calm_edit", String(calmEdit));
+      fd.append("enhance_visuals", String(enhanceVisuals));
+      fd.append("enhance_audio", String(enhanceAudio));
+      if (musicId) fd.append("music_id", musicId);
+      portraitIds.forEach((id, index) => { if (id) fd.append(`portrait_${index + 1}_id`, id); });
+      portraitLabels.forEach((label, index) => fd.append(`portrait_${index + 1}_label`, label));
       res = await fetch("/api/clipsmith/upload", { method: "POST", body: fd });
     } else {
       const body = {
@@ -468,7 +531,15 @@ async function submitClipsmithJob(e) {
         prompt,
         aspect,
         trim_pauses: trimPauses,
-        output_lang: outputLang
+        output_lang: outputLang,
+        calm_edit: calmEdit,
+        enhance_visuals: enhanceVisuals,
+        enhance_audio: enhanceAudio,
+        music_id: musicId,
+        portrait_1_id: portraitIds[0],
+        portrait_2_id: portraitIds[1],
+        portrait_1_label: portraitLabels[0],
+        portrait_2_label: portraitLabels[1]
       };
       if (startSec !== null) body.start_time = startSec;
       if (endSec !== null) body.end_time = endSec;
@@ -591,9 +662,10 @@ function renderClipsmithResults(jobId, clips, jobMeta = {}) {
               ${c.hook ? `<p class="cs-hookline"><span>Hook:</span> "${escapeHtml(c.hook)}"</p>` : ""}
               ${c.reason ? `<p class="cs-why"><span>Why it works:</span> ${escapeHtml(c.reason)}</p>` : ""}
               ${c.description ? `<p class="clip-desc">${escapeHtml(c.description)}</p>` : ""}
-              <div class="clip-tags">${(c.hashtags || []).map(t => `#${t}`).join(" ")}</div>
               <div class="cs-clip-actions">
                 <a class="control-btn-small" href="${videoUrl}" download="${escapeHtml(videoFile)}"><i class="ph ph-download-simple"></i> Download MP4</a>
+                ${c.cover ? `<a class="control-btn-small" href="/clipsmith-media/${encodeURIComponent(jobId)}/${encodeURIComponent((c.cover || "").split("/").pop())}" target="_blank" rel="noopener"><i class="ph ph-eye"></i> Preview cover</a>` : ""}
+                ${c.cover ? `<a class="control-btn-small" href="/clipsmith-media/${encodeURIComponent(jobId)}/${encodeURIComponent((c.cover || "").split("/").pop())}" download="${escapeHtml((c.cover || "").split("/").pop())}"><i class="ph ph-image"></i> Download cover</a>` : ""}
                 <button class="control-btn-small primary" onclick="exportClipToAutoSocial('${jobId}', ${idx})">
                   <i class="ph ph-calendar-plus"></i> Import &amp; Queue (YouTube + Facebook + TikTok)
                 </button>
