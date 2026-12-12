@@ -158,6 +158,16 @@ def make_cover(video: Path, out: Path, title: str, hook: str | None,
                                          int(width * 0.70), int(height * 0.65)), fill=0)
         overlay.putalpha(alpha)
     canvas = Image.alpha_composite(canvas, overlay)
+    logo_path = template.with_name("channel_logo.png")
+    with Image.open(logo_path) as image:
+        badge_size = round(width * 0.30)
+        badge = ImageOps.fit(image.convert("RGBA"), (badge_size, badge_size),
+                             method=Image.Resampling.LANCZOS)
+    mask_size = badge_size * 4
+    badge_mask = Image.new("L", (mask_size, mask_size), 0)
+    ImageDraw.Draw(badge_mask).ellipse((0, 0, mask_size - 1, mask_size - 1), fill=255)
+    badge.putalpha(badge_mask.resize((badge_size, badge_size), Image.Resampling.LANCZOS))
+    canvas.alpha_composite(badge, dest=((width - badge_size) // 2, round(height * 0.005)))
     draw = ImageDraw.Draw(canvas)
     clean_title = " ".join(re.sub(r"#(?=[\w\u0600-\u06ff])", "", title or "").split())
     clean_title = clean_title[:75].rsplit(" ", 1)[0] if len(clean_title) > 75 else clean_title
@@ -175,14 +185,11 @@ def make_cover(video: Path, out: Path, title: str, hook: str | None,
     clean_subtitle = " ".join(re.sub(r"#(?=[\w\u0600-\u06ff])", "", subtitle or hook or "").split())
     if not clean_subtitle:
         clean_subtitle = " ".join(words[:4])
-    top_line = " ".join(words[:2]) or clean_subtitle[:24]
     margin = int(width * 0.045)
-    top_box = (int(width * 0.30), int(height * 0.018), int(width * 0.88), int(height * 0.13))
     first_box = (margin, int(height * 0.65), width - margin, int(height * 0.745))
     second_box = (margin, int(height * 0.755), width - margin, int(height * 0.865))
     subtitle_box = (int(width * 0.17), int(height * 0.895), int(width * 0.88), int(height * 0.955))
     scale = min(width / 1080, height / 1920)
-    _text_block(draw, top_line, top_box, "#080808", "#FFE86A", int(150 * scale))
     _text_block(draw, first, first_box, "#FFFFFF", "#050505", int(144 * scale))
     _text_block(draw, second, second_box, "#FFE725", "#080808", int(158 * scale))
     _text_block(draw, clean_subtitle[:55], subtitle_box, "#090909", "#FFE86A", int(88 * scale))
