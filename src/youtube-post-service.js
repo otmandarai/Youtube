@@ -38,6 +38,7 @@ async function confirmBrowserSchedule(accountId, result) {
  */
 async function postSingleVideo({
   videoPath,
+  thumbnailPath,
   title,
   description = "",
   hashtags = [],
@@ -49,6 +50,9 @@ async function postSingleVideo({
   const resolvedPath = path.resolve(videoPath);
   if (!fs.existsSync(resolvedPath)) {
     return { ok: false, error: `Video file not found: ${resolvedPath}` };
+  }
+  if (!thumbnailPath || !fs.existsSync(thumbnailPath)) {
+    return { ok: false, error: "YouTube thumbnail file is missing; video upload was not started." };
   }
 
   try {
@@ -66,13 +70,15 @@ async function postSingleVideo({
     const finalDescription = [...new Set(descriptionParts)].join("\n");
     const browserResult = await youtubeBrowser.uploadVideo({
       videoPath: resolvedPath,
+      thumbnailPath,
       title: finalTitle,
       description: finalDescription,
       publishAt,
       resolvePublishAt,
       accountId
     });
-    return await confirmBrowserSchedule(accountId, browserResult);
+    const confirmed = await confirmBrowserSchedule(accountId, browserResult);
+    return confirmed;
   } catch (err) {
     db.log("error", "youtube", `YouTube Studio scheduling failed: ${err.message}`);
     return {
@@ -101,8 +107,8 @@ async function checkVideoPublishedStatus(accountId, videoId) {
   return youtubeBrowser.verifyScheduledVideo({ accountId, videoId });
 }
 
-async function scheduleExistingDraft({ accountId, videoId, publishAt, resolvePublishAt }) {
-  const browserResult = await youtubeBrowser.scheduleExistingDraft({ accountId, videoId, publishAt, resolvePublishAt });
+async function scheduleExistingDraft({ accountId, videoId, publishAt, resolvePublishAt, thumbnailPath }) {
+  const browserResult = await youtubeBrowser.scheduleExistingDraft({ accountId, videoId, thumbnailPath, publishAt, resolvePublishAt });
   return confirmBrowserSchedule(accountId, browserResult);
 }
 

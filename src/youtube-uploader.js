@@ -2,6 +2,7 @@ const path = require("path");
 const { config } = require("./config");
 const uiLabels = require("./platform-ui-labels");
 const managedBrowser = require("./managed-browser");
+const { uploadCustomCover, requireThumbnail } = require("./custom-cover-ui");
 const { getActiveAccount, hasSavedPlatformSession, hasPlatformAuthCookies } = require("./account-manager");
 
 let loginSessionContext = null;
@@ -983,12 +984,13 @@ async function getStudioChannelPath(page) {
   return String(href || "").match(/\/channel\/[^/?#]+/)?.[0] || null;
 }
 
-async function uploadVideo({ videoPath, title, description = "", caption = "", publishAt, accountId, resolvePublishAt }) {
+async function uploadVideo({ videoPath, thumbnailPath, title, description = "", caption = "", publishAt, accountId, resolvePublishAt }) {
   if (resolvePublishAt) publishAt = await resolvePublishAt(publishAt);
   const slot = new Date(publishAt || "").getTime();
   if (!Number.isFinite(slot) || slot <= Date.now() + 30 * 60 * 1000) {
     return { ok: false, error: "YouTube uploads require a future schedule more than 30 minutes away." };
   }
+  requireThumbnail(thumbnailPath, "YouTube");
   const absoluteVideoPath = path.resolve(videoPath);
   const legacyCaptionLines = String(caption || "").split(/\r?\n/);
   const legacyCaptionTitle = legacyCaptionLines.shift();
@@ -1001,6 +1003,7 @@ async function uploadVideo({ videoPath, title, description = "", caption = "", p
   let closeHoldMs = 0;
   let videoId = null;
   let uploadTracker = null;
+  let thumbnailSelected = false;
   const titleKey = uploadTitle.slice(0, 32);
   let channelPath = null;
   try {
@@ -1019,6 +1022,10 @@ async function uploadVideo({ videoPath, title, description = "", caption = "", p
     );
     await markNotMadeForKids(page);
     await setNotAgeRestricted(page);
+    // The Details step is available while the video transfers. Add the cover
+    // there, before the wizard advances to checks and scheduling.
+    await uploadCustomCover(page, thumbnailPath, "youtube");
+    thumbnailSelected = true;
     if (!await waitForYoutubeUploadComplete(page, uploadTracker)) {
       throw new Error("YouTube Studio did not confirm that the full video finished uploading within 30 minutes. No schedule or publish action was taken.");
     }
@@ -1074,7 +1081,7 @@ async function uploadVideo({ videoPath, title, description = "", caption = "", p
     );
     await page.screenshot({ path: successScreenshotPath, fullPage: true }).catch(() => { });
     closeHoldMs = Math.max(config.postPublishHoldMs, 0);
-    return { ok: true, uploaded: true, scheduled: true, publishAt, platformPostId: videoId, postUrl: videoId ? `https://www.youtube.com/watch?v=${videoId}` : null, platformState: "scheduled_verified" };
+    return { ok: true, uploaded: true, scheduled: true, publishAt, platformPostId: videoId, postUrl: videoId ? `https://www.youtube.com/watch?v=${videoId}` : null, platformState: "scheduled_verified", thumbnailSelected };
   } catch (error) {
     videoId = videoId || await findVideoIdInUploadDialog(page).catch(() => null) || await findVideoIdInTitleRow(page, titleKey).catch(() => null) || getStudioVideoId(page);
     // Recover an uploaded Draft's ID from the Studio content list before
@@ -1099,6 +1106,7 @@ async function uploadVideo({ videoPath, title, description = "", caption = "", p
     return {
       ok: false,
       uploaded: uploadStarted,
+      thumbnailSelected,
       platformPostId: videoId,
       error: error.message,
       screenshotPath,
@@ -1141,7 +1149,8 @@ async function verifyScheduledVideo({ accountId, videoId }) {
   }
 }
 
-async function scheduleExistingDraft({ accountId, videoId, publishAt, resolvePublishAt }) {
+async function scheduleExistingDraft({ accountId, videoId, thumbnailPath, publishAt, resolvePublishAt }) {
+  requireThumbnail(thumbnailPath, "YouTube");
   const id = safeVideoId(videoId);
   if (!id) return { ok: false, error: "A verified YouTube video ID is required; refusing to upload another copy." };
   const context = await openPersistentContext(accountId);
@@ -1158,17 +1167,19 @@ async function scheduleExistingDraft({ accountId, videoId, publishAt, resolvePub
       // reopens the upload wizard for this same video ID.
       await editDraftButton.click({ timeout: 5000 });
       await page.locator("#next-button:visible, #second-container:visible").first().waitFor({ state: "visible", timeout: 20000 });
+      await uploadCustomCover(page, thumbnailPath, "youtube");
       await clickNext(page, 90 * 1000);
       if (resolvePublishAt) publishAt = await resolvePublishAt(publishAt);
       await setScheduledVisibility(page, publishAt);
     } else {
       const visibilityCard = page.getByText(/^(?:Privée|Private|خاص|Programmée|Scheduled|مجدول|مجدولة)$/i).last();
       await visibilityCard.waitFor({ state: "visible", timeout: 20000 });
+      await uploadCustomCover(page, thumbnailPath, "youtube");
       await visibilityCard.click({ timeout: 5000 });
       if (resolvePublishAt) publishAt = await resolvePublishAt(publishAt);
       await setScheduledVisibility(page, publishAt, { existingEditor: true });
     }
-    return { ok: true, uploaded: true, scheduled: true, publishAt, platformPostId: id, postUrl: `https://www.youtube.com/watch?v=${id}`, platformState: "schedule_save_requested" };
+    return { ok: true, uploaded: true, scheduled: true, publishAt, platformPostId: id, postUrl: `https://www.youtube.com/watch?v=${id}`, platformState: "schedule_save_requested", thumbnailSelected: true };
   } catch (error) {
     const screenshotPath = path.resolve(config.projectRoot, "last-youtube-draft-recovery-error.png");
     await page.screenshot({ path: screenshotPath, fullPage: true }).catch(() => {});

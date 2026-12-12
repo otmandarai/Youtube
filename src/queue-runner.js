@@ -1,4 +1,6 @@
 const fs = require("fs");
+const path = require("path");
+const { THUMB_DIR } = require("./video-library");
 const { db: defaultDb } = require("./database");
 const { oauthManager } = require("./oauth");
 const { connectionManager } = require("./connection-manager");
@@ -255,11 +257,14 @@ class QueueRunner {
             nativeScheduled: true,
             ...(adjustedYouTubeTime ? { requestedSlotTime: item.slotTime, slotTime: confirmedTime } : {}),
             acceptedPublishAt: confirmedTime,
+            thumbnailStatus: item.thumbnailStatus || null,
             lastConfirmedPlatformState: adjustedYouTubeTime ? "scheduled_time_adjusted" : "scheduled_verified",
             lastCheckedAt: new Date(nowMs).toISOString(),
             nextRetryAt: null,
             failureKind: null,
-            lastError: adjustedYouTubeTime ? `YouTube confirmed ${confirmedTime}; requested ${item.slotTime}.` : null
+            lastError: adjustedYouTubeTime
+              ? `YouTube confirmed ${confirmedTime}; requested ${item.slotTime}.`
+              : null
           });
           this.db.recordVideoPost(item.videoId, item.accountId, platform, existing.permalinkUrl || item.platformUrl, item.platformPostId);
           if (adjustedYouTubeTime) this.db.log("warn", "runner", `YouTube #${item.sequenceNumber} scheduled at ${confirmedTime} instead of ${item.slotTime}.`);
@@ -283,6 +288,7 @@ class QueueRunner {
           const recovered = await this.youtubeService.scheduleExistingDraft({
             accountId: item.accountId,
             videoId: item.platformPostId,
+            thumbnailPath: path.join(THUMB_DIR, `${item.videoId}.jpg`),
             publishAt: item.slotTime,
             resolvePublishAt: () => ensureNativeScheduleLeadTime({ itemId: item.id, dbInstance: this.db }).slotTime
           });
@@ -291,6 +297,7 @@ class QueueRunner {
               status: "Scheduled",
               nativeScheduled: true,
               acceptedPublishAt: recovered.publishAt || item.slotTime,
+              thumbnailStatus: recovered.thumbnailSelected ? "selected_in_composer" : item.thumbnailStatus || null,
               lastConfirmedPlatformState: "scheduled_verified",
               lastCheckedAt: new Date(nowMs).toISOString(),
               nextRetryAt: null,
@@ -478,6 +485,8 @@ class QueueRunner {
       });
       return { ok: false, failureKind: "permanent", error: "Video file missing on disk" };
     }
+    const expectedThumbnail = path.join(THUMB_DIR, `${video.id}.jpg`);
+    const thumbnailPath = fs.existsSync(expectedThumbnail) ? expectedThumbnail : null;
 
     // Prevent duplicate uploads: reconcile an existing platform video first.
     if (item.platformPostId) {
@@ -528,11 +537,14 @@ class QueueRunner {
             nativeScheduled: true,
             ...(adjustedYouTubeTime ? { requestedSlotTime: item.slotTime, slotTime: confirmedTime } : {}),
             acceptedPublishAt: confirmedTime,
+            thumbnailStatus: item.thumbnailStatus || null,
             lastConfirmedPlatformState: adjustedYouTubeTime ? "scheduled_time_adjusted" : "scheduled_verified",
             lastCheckedAt: checkedAt,
             nextRetryAt: null,
             failureKind: null,
-            lastError: adjustedYouTubeTime ? `YouTube confirmed ${confirmedTime}; requested ${item.slotTime}.` : null
+            lastError: adjustedYouTubeTime
+              ? `YouTube confirmed ${confirmedTime}; requested ${item.slotTime}.`
+              : null
           });
           this.db.log("info", "runner", `Existing platform schedule verified without re-upload: ${item.platform} #${item.sequenceNumber}`, {
             queueItemId: item.id,
@@ -550,6 +562,7 @@ class QueueRunner {
           const recovered = await this.youtubeService.scheduleExistingDraft({
             accountId: item.accountId,
             videoId: item.platformPostId,
+            thumbnailPath,
             publishAt: item.slotTime,
             resolvePublishAt: () => ensureNativeScheduleLeadTime({ itemId: item.id, dbInstance: this.db }).slotTime
           });
@@ -561,6 +574,7 @@ class QueueRunner {
             status: "Scheduled",
             nativeScheduled: true,
             acceptedPublishAt: recovered.publishAt || item.slotTime,
+            thumbnailStatus: recovered.thumbnailSelected ? "selected_in_composer" : item.thumbnailStatus || null,
             lastConfirmedPlatformState: "scheduled_verified",
             lastCheckedAt: checkedAt,
             nextRetryAt: null,
@@ -595,6 +609,7 @@ class QueueRunner {
       if (item.platform === "youtube") {
         res = await this.youtubeService.postSingleVideo({
           videoPath: video.filePath,
+          thumbnailPath,
           title: item.customCaption || video.title,
           description: video.description,
           hashtags: video.hashtags,
@@ -605,6 +620,7 @@ class QueueRunner {
       } else if (item.platform === "facebook") {
         res = await this.facebookService.postSingleVideo({
           videoPath: video.filePath,
+          thumbnailPath,
           title: item.customCaption || video.title,
           description: video.description,
           hashtags: video.hashtags,
@@ -616,6 +632,7 @@ class QueueRunner {
       } else if (item.platform === "tiktok") {
         res = await this.tiktokService.postSingleVideo({
           videoPath: video.filePath,
+          thumbnailPath,
           title: item.customCaption || video.title,
           description: video.description,
           hashtags: video.hashtags,
@@ -658,6 +675,7 @@ class QueueRunner {
         status: "Uploaded",
         platformPostId: res.platformPostId,
         platformUrl: res.postUrl,
+        thumbnailStatus: res.thumbnailSelected ? "selected_in_composer" : null,
         lastConfirmedPlatformState: res.platformState || "uploaded",
         lastCheckedAt: new Date(nowMs).toISOString(),
         lastError: null
@@ -675,6 +693,7 @@ class QueueRunner {
         acceptedPublishAt: res.publishAt,
         platformPostId: res.platformPostId,
         platformUrl: res.postUrl,
+        thumbnailStatus: res.thumbnailSelected ? "selected_in_composer" : null,
         lastConfirmedPlatformState: res.platformState || "scheduled",
         lastCheckedAt: archivedAt,
         archived: true,

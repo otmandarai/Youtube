@@ -465,6 +465,7 @@ class Database {
       acceptedPublishAt: item.acceptedPublishAt || null,
       platformPostId: item.platformPostId || null,
       platformUrl: item.platformUrl || null,
+      thumbnailStatus: item.thumbnailStatus || null,
       lastConfirmedPlatformState: item.lastConfirmedPlatformState || null,
       lastCheckedAt: item.lastCheckedAt || null,
       archived: Boolean(item.archived),

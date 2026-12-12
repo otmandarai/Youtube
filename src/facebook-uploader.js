@@ -4,6 +4,7 @@ const { config } = require("./config");
 const { getActiveAccount, hasSavedPlatformSession, hasPlatformAuthCookies } = require("./account-manager");
 const { db } = require("./database");
 const managedBrowser = require("./managed-browser");
+const { uploadCustomCover, requireThumbnail } = require("./custom-cover-ui");
 
 const FB_UI_TZ = process.env.FB_UI_TZ || config.facebookUiTimezone || "Africa/Casablanca";
 
@@ -950,13 +951,14 @@ async function selectInstagramOnlyDestination(page, pageName) {
   await postTo.click().catch(() => {});
 }
 
-async function uploadReel({ videoPath, caption, publishAt, accountId, resolvePublishAt, targetPlatform = "facebook" }) {
+async function uploadReel({ videoPath, thumbnailPath, caption, publishAt, accountId, resolvePublishAt, targetPlatform = "facebook" }) {
   if (resolvePublishAt) publishAt = await resolvePublishAt(publishAt);
   const slot = new Date(publishAt || "").getTime();
   if (!Number.isFinite(slot) || slot <= Date.now() + 30 * 60 * 1000) {
     return { ok: false, error: "Facebook Reels require a future schedule more than 30 minutes away." };
   }
   const absolutePath = path.resolve(videoPath);
+  if (targetPlatform === "facebook") requireThumbnail(thumbnailPath, "Facebook");
   const expectedPage = getSelectedPage(accountId);
   if (!expectedPage) {
     return { ok: false, error: "No Facebook Page is selected in AutoSocial. Select the target Page before scheduling a Reel." };
@@ -1072,11 +1074,16 @@ async function uploadReel({ videoPath, caption, publishAt, accountId, resolvePub
       scope.getByLabel(/schedule|programmer|planifier|publier plus tard|جدولة/i),
       scope.getByText(schedulePattern),
     ]);
+    let thumbnailSelected = false;
     for (let step = 0; step < 6; step += 1) {
       const currentStage = await getReelComposerStage(page);
       if (currentStage === "Share") break;
       if (currentStage !== "Create" && currentStage !== "Edit") {
         throw new Error("Facebook Reel composer did not expose its active Create/Edit/Share step; refusing to click Next blindly.");
+      }
+      if (targetPlatform === "facebook" && currentStage === "Edit" && !thumbnailSelected) {
+        await uploadCustomCover(page, thumbnailPath, "facebook");
+        thumbnailSelected = true;
       }
       const editDetailsBefore = currentStage === "Edit" &&
         /thumbnail|miniature|الصورة المصغرة/i.test(await page.locator("body").innerText().catch(() => ""));
@@ -1125,6 +1132,9 @@ async function uploadReel({ videoPath, caption, publishAt, accountId, resolvePub
     }
     if (await getReelComposerStage(page) !== "Share") {
       throw new Error("Facebook Reel composer did not reach Share; refusing to schedule from another step.");
+    }
+    if (targetPlatform === "facebook" && !thumbnailSelected) {
+      throw new Error("Facebook skipped its Thumbnail editor; refusing to schedule the Reel without its cover.");
     }
 
     // Meta may host the Share composer in a child frame. Page-level locators
@@ -1461,7 +1471,7 @@ async function uploadReel({ videoPath, caption, publishAt, accountId, resolvePub
       // Meta accepted the schedule. Its Scheduled posts list may lag until
       // processing finishes; verify this Reel after the next one is submitted.
       return { ok: true, uploaded: true, scheduled: true, publishAt,
-        platformPostId: reelId, postUrl: null, platformState: "schedule_accepted" };
+        platformPostId: reelId, postUrl: null, platformState: "schedule_accepted", thumbnailSelected };
     }
     calendarPage = await context.newPage();
     await calendarPage.goto(facebookScheduledPostsUrl(expectedPage.id), { waitUntil: "domcontentloaded" });
@@ -1482,14 +1492,14 @@ async function uploadReel({ videoPath, caption, publishAt, accountId, resolvePub
     if (!verified) {
       throw new Error("The Reel did not appear in Facebook's Scheduled posts list; automatic re-upload is disabled.");
     }
-    return { ok: true, uploaded: true, scheduled: true, publishAt, platformPostId: reelId, postUrl: null, platformState: "scheduled_verified" };
+    return { ok: true, uploaded: true, scheduled: true, publishAt, platformPostId: reelId, postUrl: null, platformState: "scheduled_verified", thumbnailSelected };
   } catch (error) {
     if (page && uploadStarted) {
       const confirmationText = await page.locator('[role="dialog"]:visible').allInnerTexts().catch(() => []);
       const bodyText = await page.locator("body").innerText().catch(() => "");
       if (confirmationText.some(text => confirmedReelScheduleAfterError(text, bodyText, publishAt))) {
         return { ok: true, uploaded: true, scheduled: true, publishAt,
-          platformPostId: reelId || getReelId(page), postUrl: null, platformState: "schedule_accepted" };
+          platformPostId: reelId || getReelId(page), postUrl: null, platformState: "schedule_accepted", thumbnailSelected };
       }
     }
     const screenshotPath = path.resolve(config.projectRoot, "last-facebook-upload-error.png");

@@ -3,6 +3,7 @@ const fs = require("fs/promises");
 const { chromium } = require("playwright");
 const { config } = require("./config");
 const uiLabels = require("./platform-ui-labels");
+const { uploadCustomCover, requireThumbnail } = require("./custom-cover-ui");
 const {
   getActiveAccount,
   getPlatformProfileDir,
@@ -1396,7 +1397,8 @@ async function waitForTikTokContentCheck(page) {
   throw new Error("TikTok content check did not finish within 15 minutes; schedule was not submitted.");
 }
 
-async function scheduleVideo({ videoPath, caption, publishAt, resolvePublishAt, accountId }) {
+async function scheduleVideo({ videoPath, thumbnailPath, caption, publishAt, resolvePublishAt, accountId }) {
+  requireThumbnail(thumbnailPath, "TikTok");
   const requestedPublishAt = typeof resolvePublishAt === "function" ? resolvePublishAt() : publishAt;
   const slot = new Date(requestedPublishAt).getTime();
   if (!Number.isFinite(slot) || slot < Date.now() + 30 * 60 * 1000 || slot > Date.now() + 10 * 24 * 60 * 60 * 1000) {
@@ -1406,6 +1408,7 @@ async function scheduleVideo({ videoPath, caption, publishAt, resolvePublishAt, 
   const context = reusedLoginContext ? loginSessionContext : await openPersistentContext(accountId);
   const page = context.pages()[0] || await context.newPage();
   let uploaded = false;
+  let thumbnailSelected = false;
   try {
     await gotoUploadPage(page);
     const browserTimezone = await page.evaluate(() => Intl.DateTimeFormat().resolvedOptions().timeZone);
@@ -1413,6 +1416,8 @@ async function scheduleVideo({ videoPath, caption, publishAt, resolvePublishAt, 
     await setVideoFile(page, path.resolve(videoPath));
     uploaded = true;
     await setCaption(page, caption || config.defaultCaption);
+    await uploadCustomCover(page, thumbnailPath, "tiktok");
+    thumbnailSelected = true;
     await page.locator('input[type="radio"][value="schedule"]').check({ force: true });
     const confirmedPublishAt = typeof resolvePublishAt === "function" ? resolvePublishAt() : requestedPublishAt;
     const target = tiktokScheduleFields(confirmedPublishAt);
@@ -1428,7 +1433,7 @@ async function scheduleVideo({ videoPath, caption, publishAt, resolvePublishAt, 
     const checkState = await waitForTikTokContentCheck(page);
     if (checkState === "scheduled_externally") {
       await verifyTikTokScheduledRow(page, target);
-      return { ok: true, uploaded: true, scheduled: true, publishAt: target.publishAt, platformPostId: null, platformState: "scheduled_row_confirmed" };
+      return { ok: true, uploaded: true, scheduled: true, publishAt: target.publishAt, platformPostId: null, platformState: "scheduled_row_confirmed", thumbnailSelected };
     }
     await selectTikTokScheduleFields(page, target);
     if (!await page.locator('input[type="radio"][value="schedule"]').isChecked()) {
@@ -1446,13 +1451,13 @@ async function scheduleVideo({ videoPath, caption, publishAt, resolvePublishAt, 
       }
     }
     await verifyTikTokScheduledRow(page, target);
-    return { ok: true, uploaded: true, scheduled: true, publishAt: target.publishAt, platformPostId: null, platformState: "scheduled_row_confirmed" };
+    return { ok: true, uploaded: true, scheduled: true, publishAt: target.publishAt, platformPostId: null, platformState: "scheduled_row_confirmed", thumbnailSelected };
   } catch (error) {
     if (uploaded && /\/tiktokstudio\/content(?:\?|$)/.test(page.url())) {
       try {
         const target = tiktokScheduleFields(typeof resolvePublishAt === "function" ? resolvePublishAt() : requestedPublishAt);
         await verifyTikTokScheduledRow(page, target);
-        return { ok: true, uploaded: true, scheduled: true, publishAt: target.publishAt, platformPostId: null, platformState: "scheduled_row_confirmed" };
+        return { ok: true, uploaded: true, scheduled: true, publishAt: target.publishAt, platformPostId: null, platformState: "scheduled_row_confirmed", thumbnailSelected };
       } catch {
         // The Posts page alone does not prove that this video was scheduled.
       }

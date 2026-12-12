@@ -9,6 +9,7 @@ const facebookBrowser = require("./facebook-uploader");
  */
 async function postSingleVideo({
   videoPath,
+  thumbnailPath,
   title,
   description = "",
   hashtags = [],
@@ -21,11 +22,15 @@ async function postSingleVideo({
   if (!fs.existsSync(resolvedPath)) {
     return { ok: false, error: `Video file not found: ${resolvedPath}` };
   }
+  if (!thumbnailPath || !fs.existsSync(thumbnailPath)) {
+    return { ok: false, error: "Facebook thumbnail file is missing; Reel upload was not started." };
+  }
 
   try {
     const finalTitle = title || path.basename(resolvedPath, path.extname(resolvedPath));
     return await facebookBrowser.uploadReel({
       videoPath: resolvedPath,
+      thumbnailPath,
       caption: [finalTitle, description, missingHashtags([finalTitle, description], hashtags).join(" ")].filter(Boolean).join("\n"),
       publishAt,
       resolvePublishAt,
